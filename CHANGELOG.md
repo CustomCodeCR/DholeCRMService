@@ -1,3 +1,7 @@
+## [1.47.3] - 2026-12-01
+
+- Selectively backport hosted exact-image builds, verified artifact download with retry before database changes, host lease and dedicated production runner. Preserve master business baseline, migration and readiness gates.
+
 ## [1.43.1] - 2026-11-23 · DH-20261123-CRM-LEAD-AUDIT-431
 
 - PATCH: historial persistente por prospecto con antes/después, actor Auth, fecha y paginación. Captura altas, ediciones, asignaciones, conversiones, archivos y ubicaciones en la transacción de PostgreSQL del evento.
