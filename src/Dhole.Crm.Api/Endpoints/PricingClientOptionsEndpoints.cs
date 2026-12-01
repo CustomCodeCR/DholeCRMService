@@ -151,6 +151,7 @@ internal static class PricingClientOptionsEndpoints
         }));
         var byId = names.ToDictionary(x => x.id, x => x.name);
         return Results.Ok(new {
+            originPartyRole = partyRole,
             items = rows.Select(x => new {
                 kind = x.Kind, id = x.Id, displayName = x.DisplayName,
                 legalName = x.LegalName, taxId = x.TaxId, countryId = x.CountryId,
