@@ -60,11 +60,24 @@ internal static class PricingClientOptionsEndpoints
 
     private static async Task<IResult> List(CrmDbContext db, HttpContext http,
         IAuthReferenceService auth, string? mode, string? q, Guid? selectedClientId, Guid? sellerUserId,
-        int? page, int? pageSize, CancellationToken ct)
+        int? page, int? pageSize, string? originPartyRole, string? selectedPartyIds, CancellationToken ct)
     {
         if (mode is not ("request" or "create" or "operations"))
             return CrmDataEndpoints.Bad("Invalid pricing client mode");
         var operations = mode == "operations";
+        var partyRole = originPartyRole?.Trim().ToLowerInvariant();
+        if (partyRole is not null && (!operations || partyRole is not ("shipper" or "consignee" or "notify")))
+            return CrmDataEndpoints.Bad("Invalid Origin party role");
+        Guid[]? partyIds = null;
+        if (selectedPartyIds is not null)
+        {
+            if (partyRole is null || selectedPartyIds.Length > 1000 || selectedClientId.HasValue)
+                return CrmDataEndpoints.Bad("Invalid Origin party selection");
+            var tokens = selectedPartyIds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length is < 1 or > 25 || tokens.Any(token => !Guid.TryParse(token, out var id) || id == Guid.Empty))
+                return CrmDataEndpoints.Bad("Invalid Origin party selection");
+            partyIds = tokens.Select(Guid.Parse).Distinct().ToArray();
+        }
         var operationsSelect = operations && CrmAccess.Scope(http, "operations.crm.account.select");
         var accountsAllowed = operationsSelect || CrmDataEndpoints.HasRead(http, "account");
         var leadsAllowed = !operations && CrmDataEndpoints.HasRead(http, "lead");
@@ -80,6 +93,15 @@ internal static class PricingClientOptionsEndpoints
         var visible = operationsSelect
             ? db.Accounts.Where(a => a.ArchivedAt == null && a.Status == "Active")
             : CrmAccess.VisibleAccounts(db, http);
+        if (partyRole is not null)
+        {
+            var token = "," + partyRole + ",";
+            visible = visible.Where(a => a.ArchivedAt == null && a.Status == "Active" &&
+                a.RelationshipTypeCode != null &&
+                ("," + a.RelationshipTypeCode.ToLower().Replace(" ", "") + ",").Contains(token));
+            if (partyIds is not null)
+                visible = visible.Where(a => partyIds.Contains(a.Id));
+        }
         var accounts = visible.AsNoTracking()
             .Where(a => accountsAllowed)
             .Select(a => new OptionRow {
@@ -104,7 +126,7 @@ internal static class PricingClientOptionsEndpoints
         // Keep the existing visibility and seller filters: this is not a privileged lookup.
         if (selectedClientId.HasValue)
             options = options.Where(x => x.Id == selectedClientId.Value);
-        else if (!string.IsNullOrWhiteSpace(q))
+        else if (partyIds is null && !string.IsNullOrWhiteSpace(q))
         {
             var search = q.Trim().ToLowerInvariant();
             options = options.Where(x => x.DisplayName.ToLower().Contains(search) ||
