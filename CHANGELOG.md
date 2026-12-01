@@ -1,3 +1,7 @@
+## [1.47.2] - 2026-12-01
+
+- Route staging/production jobs to dedicated runner pools, coordinate shared host deployment leases and remove per-deploy image pruning. Preserve health checks, migrations and runtime contracts.
+
 ## [1.47.1] - 2026-12-01
 
 - Use persistent local base-image and BuildKit cache on automatic staging deployments; refresh upstream base images on manual runs. Preserve database migrations, API/worker readiness and existing validation; record end-to-end 300-second SLO including runner queue when available.

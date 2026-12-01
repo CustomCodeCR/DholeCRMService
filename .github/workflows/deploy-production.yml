@@ -21,11 +21,50 @@ env:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, linux, x64, dhole]
+    runs-on: dhole-production
     steps:
+      - name: Acquire host deployment lease (shared)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          lock_dir="$HOME/.local/state/dhole-deploy-locks"
+          mkdir -p "$lock_dir"
+          worker=$PPID
+          while [[ "$worker" -gt 1 && "$(ps -o comm= -p "$worker" | xargs)" != Runner.Worker ]]; do
+            worker="$(ps -o ppid= -p "$worker" | xargs)"
+            [[ "$worker" =~ ^[0-9]+$ ]] || exit 1
+          done
+          [[ "$worker" -gt 1 ]] || { echo "::error::Runner.Worker not found"; exit 1; }
+          worker_start="$(awk '{print $22}' "/proc/$worker/stat")"
+          lease_dir="$(mktemp -d "$RUNNER_TEMP/dhole-lease.XXXXXXXX")"
+          (
+            trap '' HUP
+            exec 9>"$lock_dir/host-infrastructure.lock"
+            flock -s -w 120 9 || exit 1
+            [[ "$(awk '{print $22}' "/proc/$worker/stat" 2>/dev/null)" == "$worker_start" ]] || exit 1
+            touch "$lease_dir/ready"
+            while [[ "$(awk '{print $22}' "/proc/$worker/stat" 2>/dev/null)" == "$worker_start" ]]; do sleep 1; done
+          ) </dev/null >"$lease_dir/keeper.log" 2>&1 &
+          keeper=$!
+          keeper_start="$(awk '{print $22}' "/proc/$keeper/stat")"
+          for attempt in $(seq 1 125); do
+            if [[ -f "$lease_dir/ready" ]] && kill -0 "$keeper" 2>/dev/null; then
+              printf 'DHOLE_DEPLOY_LEASE_PID=%s\nDHOLE_DEPLOY_LEASE_START=%s\nDHOLE_DEPLOY_LEASE_READY=%s\n' "$keeper" "$keeper_start" "$lease_dir/ready" >> "$GITHUB_ENV"
+              echo "Host deployment lease acquired (shared)"
+              exit 0
+            fi
+            kill -0 "$keeper" 2>/dev/null || break
+            sleep 1
+          done
+          echo "::error::Host deployment lease unavailable; no deployment performed"
+          kill "$keeper" 2>/dev/null || true
+          exit 1
       - uses: actions/checkout@v4
       - name: Load Dhole deployment infrastructure
         run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
           set -euo pipefail
           rm -rf .dhole-system
           cloned=0
@@ -47,15 +86,19 @@ jobs:
           echo "DHOLE_ENV_FILE=$RUNNER_TEMP/dhole-env/.env.production" >> "$GITHUB_ENV"
       - name: Verify production server
         run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
           set -euo pipefail
           command -v curl >/dev/null
           docker compose --env-file "$DHOLE_ENV_FILE" -f "$COMPOSE_FILE" -p "$COMPOSE_PROJECT" config -q
       - name: Ensure dedicated CRM database on existing PostgreSQL
-        run: bash scripts/ensure-crm-database.sh
+        run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
+          bash scripts/ensure-crm-database.sh
       - name: Apply versioned EF Core CRM schema migrations
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
           set -euo pipefail
           # Database provisioning uses the existing PostgreSQL and DHole env;
           # tables are created only by EF Core MigrateAsync from the compiled assembly.
@@ -65,17 +108,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
           set -euo pipefail
           SHA_TAG="$(printf '%.12s' "$GITHUB_SHA")"
           docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Api/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dhole/crm-api:latest -t "dhole/crm-api:latest-$SHA_TAG" .
           docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Workers/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dhole/crm-workers:latest -t "dhole/crm-workers:latest-$SHA_TAG" .
       - name: Deploy CRM production
         run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
           set -euo pipefail
           docker compose --env-file "$DHOLE_ENV_FILE" -f "$COMPOSE_FILE" -p "$COMPOSE_PROJECT" up -d --no-deps --force-recreate --pull never crm-api crm-workers
           docker compose --env-file "$DHOLE_ENV_FILE" -f "$COMPOSE_FILE" -p "$COMPOSE_PROJECT" ps crm-api crm-workers
       - name: Verify CRM API and Workers health
         run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
           set -euo pipefail
           for service in crm-api crm-workers; do
             if [ "$service" = crm-api ]; then port=8080; else port=8082; fi
@@ -103,6 +149,3 @@ jobs:
             fi
             echo "$service: ready"
           done
-      - name: Cleanup old images
-        if: always()
-        run: docker image prune -f
