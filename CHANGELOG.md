@@ -1,3 +1,7 @@
+## [1.48.0] - 2026-12-01
+
+- Extend the existing authorized operations account picker with strict active-account Shipper, Consignee and Notify relationship filters and bounded batch identity verification. Other Pricing picker modes remain unchanged.
+
 ## [1.47.2] - 2026-12-01
 
 - Route staging/production jobs to dedicated runner pools, coordinate shared host deployment leases and remove per-deploy image pruning. Preserve health checks, migrations and runtime contracts.
