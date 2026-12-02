@@ -1,3 +1,7 @@
+## [1.48.0] - 2026-12-01
+
+- Add opt-in PostgreSQL transactional analytics change capture for twelve CRM entity tables using the existing durable Outbox and isolated ingestion stream. Disabled unless dhole.analytics_crm_capture is explicitly on; no personal data or tenant/version inference. Add PostgreSQL rollback and payload tests. Consumer, owner authorization, additional entities, CI and staging remain pending.
+
 ## [1.47.2] - 2026-12-01
 
 - Route staging/production jobs to dedicated runner pools, coordinate shared host deployment leases and remove per-deploy image pruning. Preserve health checks, migrations and runtime contracts.
