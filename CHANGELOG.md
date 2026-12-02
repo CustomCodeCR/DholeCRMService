@@ -1,6 +1,14 @@
+## [1.49.0] - 2026-12-02
+
+- Reconcile transactional Analytics CRM capture and integration tests with current develop, preserving client option authorization changes and release history. CI and staging pending.
+
 ## [1.48.0] - 2026-12-01
 
 - Extend the existing authorized operations account picker with strict active-account Shipper, Consignee and Notify relationship filters and bounded batch identity verification. Other Pricing picker modes remain unchanged.
+
+## [1.48.0] - 2026-12-01
+
+- Add opt-in PostgreSQL transactional analytics change capture for twelve CRM entity tables using the existing durable Outbox and isolated ingestion stream. Disabled unless dhole.analytics_crm_capture is explicitly on; no personal data or tenant/version inference. Add PostgreSQL rollback and payload tests. Consumer, owner authorization, additional entities, CI and staging remain pending.
 
 ## [1.47.2] - 2026-12-01
 
