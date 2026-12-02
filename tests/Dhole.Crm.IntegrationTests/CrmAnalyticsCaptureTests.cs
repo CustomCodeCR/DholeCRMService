@@ -47,7 +47,7 @@ ORDER BY created_at, event_id
             };
             db.Accounts.Add(account);
             await db.SaveChangesAsync();
-            Assert.AreEqual(0, (await EventsAsync(db,id)).Length);
+            Assert.IsEmpty(await EventsAsync(db,id));
             await db.Database.ExecuteSqlRawAsync("SET LOCAL dhole.analytics_crm_capture = 'on'");
             account.Status = "Inactive";
             account.RowVersion++;
@@ -55,7 +55,7 @@ ORDER BY created_at, event_id
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE crm.crm_accounts SET status = status WHERE id = {id}");
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM crm.crm_accounts WHERE id = {id}");
             var events = await EventsAsync(db,id);
-            Assert.AreEqual(2,events.Length);
+            Assert.HasCount(2,events);
             var actions = new List<string>();
             foreach (var raw in events)
             {
@@ -73,7 +73,7 @@ ORDER BY created_at, event_id
             CollectionAssert.AreEquivalent(new[] {"updated","deleted"},actions.ToArray());
             await tx.RollbackAsync();
         }
-        Assert.AreEqual(0,(await EventsAsync(db,id)).Length);
+        Assert.IsEmpty(await EventsAsync(db,id));
         db.ChangeTracker.Clear();
         Assert.IsFalse(await db.Accounts.AnyAsync(x=>x.Id==id));
     }

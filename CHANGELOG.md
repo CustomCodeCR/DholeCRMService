@@ -1,3 +1,7 @@
+## [1.50.1] - 2026-12-02
+
+- Fix MSTEST0037 assertions in Analytics capture integration tests without reducing coverage. CI pending.
+
 ## [1.50.0] - 2026-12-02
 
 - Add owner-authorized paginated CRM credit and contract analytics reads, using current effective Auth scopes and account visibility. Approved enabled credit only, currency-specific, no payment text or document identifiers. Not a ledger or receivables balance. PostgreSQL tests added; CI and staging pending.
