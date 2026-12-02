@@ -1,3 +1,7 @@
+## [1.50.0] - 2026-12-02
+
+- Add owner-authorized paginated CRM credit and contract analytics reads, using current effective Auth scopes and account visibility. Approved enabled credit only, currency-specific, no payment text or document identifiers. Not a ledger or receivables balance. PostgreSQL tests added; CI and staging pending.
+
 ## [1.49.0] - 2026-12-02
 
 - Reconcile transactional Analytics CRM capture and integration tests with current develop, preserving client option authorization changes and release history. CI and staging pending.
