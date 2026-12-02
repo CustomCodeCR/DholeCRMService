@@ -38,6 +38,7 @@ public static class CrmDataEndpoints
         group.MapFollowups();
         group.MapCredit();
         group.MapCreditContracts();
+        group.MapFinanceAnalytics();
         return app;
     }
 

@@ -1,6 +1,22 @@
+## [1.50.1] - 2026-12-02
+
+- Fix MSTEST0037 assertions in Analytics capture integration tests without reducing coverage. CI pending.
+
+## [1.50.0] - 2026-12-02
+
+- Add owner-authorized paginated CRM credit and contract analytics reads, using current effective Auth scopes and account visibility. Approved enabled credit only, currency-specific, no payment text or document identifiers. Not a ledger or receivables balance. PostgreSQL tests added; CI and staging pending.
+
+## [1.49.0] - 2026-12-02
+
+- Reconcile transactional Analytics CRM capture and integration tests with current develop, preserving client option authorization changes and release history. CI and staging pending.
+
 ## [1.48.0] - 2026-12-01
 
 - Extend the existing authorized operations account picker with strict active-account Shipper, Consignee and Notify relationship filters and bounded batch identity verification. Other Pricing picker modes remain unchanged.
+
+## [1.48.0] - 2026-12-01
+
+- Add opt-in PostgreSQL transactional analytics change capture for twelve CRM entity tables using the existing durable Outbox and isolated ingestion stream. Disabled unless dhole.analytics_crm_capture is explicitly on; no personal data or tenant/version inference. Add PostgreSQL rollback and payload tests. Consumer, owner authorization, additional entities, CI and staging remain pending.
 
 ## [1.47.2] - 2026-12-01
 

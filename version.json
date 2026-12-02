@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "1.48.0",
-  "ecosystemVersion": "1.170.0",
-  "releaseId": "DH-20261201-OPERATIONS-ORIGIN-OPERATIONAL-FIELDS",
+  "version": "1.50.1",
+  "ecosystemVersion": "1.185.2",
+  "releaseId": "DH-20261201-ANALYTICS-CROSS-DOMAIN",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261201-OPERATIONS-ORIGIN-OPERATIONAL-FIELDS"
+  "businessReleaseId": "DH-20261201-ANALYTICS-CROSS-DOMAIN"
 }
