@@ -5,6 +5,15 @@ public static class AccountCategoryPolicy
 {
     // Existing legacy codes are preserved. Without the scope, the server assigns
     // the lowest available tier for the selected account kind.
+    public static bool IsShipperOnly(string? relationships)
+    {
+        var types = relationships?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
+        return types.Length > 0 && types.All(type => string.Equals(type, "Shipper", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool ValidForRelationship(string type, string code, string? relationships) =>
+        (IsShipperOnly(relationships) && code == "" && type is ("CUSTOMER" or "NVOCC" or "LITTLE")) || Valid(type, code);
+
     public static string DefaultCategory(string type) => type switch
     {
         "CUSTOMER" => "D",
