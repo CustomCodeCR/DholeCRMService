@@ -427,15 +427,17 @@ internal static class AccountEndpoints
     {
         if (!CrmAccess.Scope(http, "crm.account.create")) return CrmAccess.Denied();
         var id = CrmAccess.UserId(http);
-        var categoryCode = CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode);
-        if (request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
+        var shipperOnly = AccountCategoryPolicy.IsShipperOnly(request.RelationshipTypeCode);
+        var categoryCode = shipperOnly ? "" : CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode);
+        var institutional = !shipperOnly && request.AssignToCastroFallas;
+        if (!shipperOnly && request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
             return CrmDataEndpoints.Bad("Select either Castro Fallas or an Auth executive");
-        var executiveId = request.AssignToCastroFallas ? id : request.ExecutiveUserId ?? id;
-        if ((executiveId != id || request.AssignToCastroFallas) && !CrmAccess.Scope(http, "crm.account.assign"))
+        var executiveId = shipperOnly ? Guid.Empty : institutional ? id : request.ExecutiveUserId ?? id;
+        if (!shipperOnly && (executiveId != id || institutional) && !CrmAccess.Scope(http, "crm.account.assign"))
             return CrmAccess.Denied();
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
-            !CrmDataEndpoints.CategoryValid(request.CategoryType, categoryCode) ||
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, categoryCode, request.RelationshipTypeCode) ||
             request.CustomerTypeCode is not ("cash" or "credit"))
             return CrmDataEndpoints.Bad("Invalid account identity/category/customer type");
         if (!ValidRelationships(request.RelationshipTypeCode))
@@ -484,7 +486,7 @@ internal static class AccountEndpoints
                 (!string.IsNullOrWhiteSpace(item.Admin1Code) && string.IsNullOrWhiteSpace(item.CountryCode)))
                 return CrmDataEndpoints.Bad("Invalid optional account address");
         }
-        if (await auth.GetActiveAsync(executiveId, ct) is null) return CrmDataEndpoints.Bad("Inactive or invalid executive");
+        if (!shipperOnly && await auth.GetActiveAsync(executiveId, ct) is null) return CrmDataEndpoints.Bad("Inactive or invalid executive");
         if (tax is not null && await db.Accounts.AnyAsync(x => x.CountryId == request.CountryId &&
              x.TaxIdTypeCode == request.TaxIdTypeCode && x.NormalizedTaxId == tax && x.ArchivedAt == null, ct))
             return CrmDataEndpoints.Conflict("Account with the same fiscal identity already exists");
@@ -504,7 +506,7 @@ internal static class AccountEndpoints
         var account = new Account
         {
             CreatedByUserId = id, ExecutiveUserId = executiveId,
-            IsCastroFallasExecutive = request.AssignToCastroFallas,
+            IsCastroFallasExecutive = institutional,
             DisplayName = request.DisplayName.Trim(),
             LegalName = request.LegalName.Trim(), CountryId = request.CountryId,
             TaxIdTypeCode = request.TaxIdTypeCode?.Trim(), TaxId = request.TaxId?.Trim(),
@@ -564,9 +566,10 @@ internal static class AccountEndpoints
                 });
             }
         }
-        db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
-            ExecutiveUserId = executiveId, IsCastroFallasExecutive = request.AssignToCastroFallas,
-            AssignedBy = id, CreatedByUserId = id });
+        if (!shipperOnly)
+            db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
+                ExecutiveUserId = executiveId, IsCastroFallasExecutive = institutional,
+                AssignedBy = id, CreatedByUserId = id });
         try
         {
             var committed = await CrmDataEndpoints.CommitAccount(db, account, http,
@@ -594,7 +597,7 @@ internal static class AccountEndpoints
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
             request.CustomerTypeCode is not ("cash" or "credit") ||
-            !CrmDataEndpoints.CategoryValid(request.CategoryType, request.CategoryCode))
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, request.CategoryCode, request.RelationshipTypeCode))
             return CrmDataEndpoints.Bad("Invalid account update");
         if (request.UpdateFiscalIdentity)
         {

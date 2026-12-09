@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "1.48.0",
-  "ecosystemVersion": "1.170.0",
-  "releaseId": "DH-20261201-OPERATIONS-ORIGIN-OPERATIONAL-FIELDS",
+  "version": "1.48.1",
+  "ecosystemVersion": "3.26.5",
+  "releaseId": "DH-20261209-CRM-SHIPPER-ONLY-3265",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261201-OPERATIONS-ORIGIN-OPERATIONAL-FIELDS"
+  "businessReleaseId": "DH-20261209-CRM-SHIPPER-ONLY-3265"
 }

@@ -53,6 +53,7 @@ internal static class CrmAccess
             return db.Accounts.Where(a => a.ArchivedAt == null);
         return db.Accounts.Where(a => a.ArchivedAt == null &&
             ((!a.IsCastroFallasExecutive && a.ExecutiveUserId == actor) ||
+             (!a.IsCastroFallasExecutive && a.ExecutiveUserId == Guid.Empty && a.CategoryCode == "" && a.CreatedByUserId == actor) ||
              (a.IsCastroFallasExecutive && db.CastroFallasViewerGrants.Any(v =>
                  v.UserId == actor && v.RevokedAt == null))));
     }
