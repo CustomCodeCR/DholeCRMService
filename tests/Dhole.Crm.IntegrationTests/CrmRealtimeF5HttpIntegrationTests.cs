@@ -48,7 +48,7 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
         public Task<AuthUserReference?> GetActiveAsync(Guid id, CancellationToken ct)
         {
             string[]? scopes =
-                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign"] :
+                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update"] :
                 id == reader ? ["crm.account.read-all", "crm.lead.read-all"] :
                 id == forbidden ? ["crm.account.read"] : null;
             return Task.FromResult(scopes is null
@@ -72,6 +72,62 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
         msg.Headers.Add("X-F5-CI-Actor", actor.ToString("D"));
         if (body is not null) msg.Content = JsonContent.Create(body);
         return msg;
+    }
+
+    [TestMethod]
+    public async Task Prospect_location_geography_persists_without_map_and_legacy_patch_preserves_it()
+    {
+        var owner = Guid.NewGuid();
+        var lead = new Lead { Name = "Geography " + Guid.NewGuid().ToString("N"), ExecutiveUserId = owner, CreatedByUserId = owner };
+        await using (var seed = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(Postgres).Options))
+        {
+            await seed.Database.MigrateAsync();
+            seed.Leads.Add(lead);
+            await seed.SaveChangesAsync();
+        }
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> {
+            ["ConnectionStrings:Postgres"] = Postgres, ["Features:CrmEnabled"] = "true",
+            ["Features:UniversalRealtimeEnabled"] = "true", ["Realtime:Outbox:Enabled"] = "true",
+            ["Realtime:BatchApproved"] = "true", ["Realtime:ReleaseId"] = "rt-20261107-01"
+        });
+        builder.Services.AddCrmInfrastructure();
+        builder.Services.AddMemoryCache();
+        builder.Services.AddHttpClient();
+        builder.Services.AddSingleton<IAuthReferenceService>(new F5AuthReferences(owner, Guid.NewGuid(), Guid.NewGuid()));
+        builder.Services.AddSingleton<IConfigReferenceService>(new F5ConfigReferences());
+        builder.Services.AddAuthentication("F5-CI").AddScheme<AuthenticationSchemeOptions, F5AuthenticationHandler>("F5-CI", _ => { });
+        builder.Services.AddAuthorization();
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapCrmDataEndpoints();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        var country = Guid.NewGuid();
+        using var create = Request(HttpMethod.Post, $"/api/crm/leads/{lead.Id:D}/addresses", owner,
+            new LeadAddressRequest("WORK", "Oficina", country, "CR", Admin1Code:"1", Admin1Name:"San José", Admin2Code:"02", Admin2Name:"Escazú", Admin3Code:"01", Admin3Name:"Escazú"));
+        using var created = await client.SendAsync(create);
+        Assert.AreEqual(HttpStatusCode.Created, created.StatusCode, await created.Content.ReadAsStringAsync());
+        var address = await created.Content.ReadFromJsonAsync<LeadAddress>() ?? throw new InvalidOperationException("Missing address");
+        using var patch = Request(HttpMethod.Patch, $"/api/crm/lead-addresses/{address.Id:D}", owner,
+            new LeadAddressPatchRequest(address.RowVersion, "WORK", "Oficina nueva", UpdateGeography:true, CountryId:country, CountryCode:"CR", Admin1Code:"1", Admin1Name:"San José", Admin2Code:"02", Admin2Name:"Escazú", Admin3Code:"03", Admin3Name:"San Rafael", PostalCode:"10203"));
+        using var patched = await client.SendAsync(patch);
+        Assert.AreEqual(HttpStatusCode.OK, patched.StatusCode, await patched.Content.ReadAsStringAsync());
+        var updated = await patched.Content.ReadFromJsonAsync<LeadAddress>() ?? throw new InvalidOperationException("Missing address");
+        Assert.AreEqual("03", updated.Admin3Code);
+        Assert.AreEqual("10203", updated.PostalCode);
+        Assert.IsNull(updated.LocationLatitude);
+        using var legacy = Request(HttpMethod.Patch, $"/api/crm/lead-addresses/{address.Id:D}", owner,
+            new LeadAddressPatchRequest(updated.RowVersion, "WORK", "Señas nuevas"));
+        using var saved = await client.SendAsync(legacy);
+        Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+        using var read = Request(HttpMethod.Get, $"/api/crm/leads/{lead.Id:D}/addresses", owner);
+        using var response = await client.SendAsync(read);
+        var rows = await response.Content.ReadFromJsonAsync<LeadAddress[]>() ?? [];
+        Assert.AreEqual("San Rafael", rows.Single().Admin3Name);
+        Assert.AreEqual(country, rows.Single().CountryId!.Value);
     }
 
     [TestMethod]
