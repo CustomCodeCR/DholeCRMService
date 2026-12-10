@@ -1,3 +1,7 @@
+## [1.49.1] - 2026-12-10
+
+- Corrige edición geográfica de ubicaciones de prospectos sin exigir coordenadas; conserva compatibilidad REST y realtime.
+
 ## [1.49.0] - 2026-12-10
 
 - Filtros de fecha de creación y ubicación; búsqueda de direcciones en cuentas y prospectos.

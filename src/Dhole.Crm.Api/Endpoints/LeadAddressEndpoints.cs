@@ -12,7 +12,11 @@ public sealed record LeadAddressRequest(string AddressType, string AddressText,
     string? Admin2Name = null, string? Admin3Code = null, string? Admin3Name = null,
     string? PostalCode = null, decimal? LocationLatitude = null, decimal? LocationLongitude = null);
 public sealed record LeadAddressPatchRequest(long ExpectedVersion, string AddressType, string AddressText,
-    string? Location = null, decimal? LocationLatitude = null, decimal? LocationLongitude = null);
+    string? Location = null, decimal? LocationLatitude = null, decimal? LocationLongitude = null,
+    bool UpdateGeography = false, Guid? CountryId = null, string? CountryCode = null,
+    string? Admin1Code = null, string? Admin1Name = null, string? Admin2Code = null,
+    string? Admin2Name = null, string? Admin3Code = null, string? Admin3Name = null,
+    string? PostalCode = null);
 
 internal static class LeadAddressEndpoints
 {
@@ -73,7 +77,7 @@ internal static class LeadAddressEndpoints
         catch (DbUpdateException) { return CrmDataEndpoints.Conflict("Invalid prospect address"); }
     }
     private static async Task<IResult> Patch(Guid id, LeadAddressPatchRequest r, CrmDbContext db,
-        HttpContext h, IConfiguration flags, CancellationToken ct)
+        HttpContext h, IConfiguration flags, IConfigReferenceService config, CancellationToken ct)
     {
         if (!CrmAccess.Scope(h,"crm.lead.update")) return CrmAccess.Denied();
         var address = await db.LeadAddresses.FirstOrDefaultAsync(a => a.Id == id,ct);
@@ -85,6 +89,25 @@ internal static class LeadAddressEndpoints
             return CrmDataEndpoints.Conflict("Stale prospect address");
         if (!LeadLocationRules.IsValid(r.AddressText,r.AddressType,r.LocationLatitude,r.LocationLongitude) ||
             r.Location is { Length: > 2000 }) return CrmDataEndpoints.Bad("Invalid prospect address");
+        // Explicit opt-in preserves geography for older clients that only edit map coordinates.
+        if (r.UpdateGeography)
+        {
+            if (r.CountryCode is { Length: > 2 } ||
+                new[] {r.Admin1Code,r.Admin1Name,r.Admin2Code,r.Admin2Name,r.Admin3Code,r.Admin3Name}.Any(x => x is { Length: > 160 }) ||
+                r.PostalCode is { Length: > 32 })
+                return CrmDataEndpoints.Bad("Invalid prospect address geography");
+            if (!await CrmDataEndpoints.ValidCountry(config,r.CountryId,ct))
+                return CrmDataEndpoints.Bad("Unknown country");
+            address.CountryId=r.CountryId??lead.CountryId;
+            address.CountryCode=r.CountryCode?.Trim().ToUpperInvariant();
+            address.Admin1Code=r.Admin1Code?.Trim();
+            address.Admin1Name=r.Admin1Name?.Trim();
+            address.Admin2Code=r.Admin2Code?.Trim();
+            address.Admin2Name=r.Admin2Name?.Trim();
+            address.Admin3Code=r.Admin3Code?.Trim();
+            address.Admin3Name=r.Admin3Name?.Trim();
+            address.PostalCode=r.PostalCode?.Trim();
+        }
         address.AddressType=r.AddressType.Trim();
         address.AddressText=r.AddressText.Trim();
         address.Location=r.Location?.Trim();
