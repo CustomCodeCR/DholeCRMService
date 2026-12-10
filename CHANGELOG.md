@@ -1,3 +1,7 @@
+## [1.49.1] - 2026-12-10
+
+- Corrige edición geográfica de ubicaciones de prospectos sin exigir coordenadas; conserva compatibilidad REST y realtime.
+
 ## [1.49.0] - 2026-12-10
 
 - Actualiza Microsoft.Bcl.Cryptography a 10.0.16 para resolver GHSA-jhxf-6qff-p2jg.
