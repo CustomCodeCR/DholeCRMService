@@ -1,3 +1,8 @@
+## [1.49.0] - 2026-12-10
+
+- Filtros de fecha de creación y ubicación; búsqueda de direcciones en cuentas y prospectos.
+- Actualiza Microsoft.Bcl.Cryptography a 10.0.16 para resolver GHSA-jhxf-6qff-p2jg.
+
 ## [1.47.3] - 2026-12-01
 
 - Selectively backport hosted exact-image builds, verified artifact download with retry before database changes, host lease and dedicated production runner. Preserve master business baseline, migration and readiness gates.

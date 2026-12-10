@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "1.47.3",
-  "ecosystemVersion": "1.162.5",
-  "releaseId": "DH-20261201-DEPLOY-OPTIMIZATION-MASTER",
+  "version": "1.49.0",
+  "ecosystemVersion": "3.33.0",
+  "releaseId": "DH-20261210-CRM-GEO-DATE-3330",
   "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261201-DEPLOY-OPTIMIZATION-MASTER"
+  "businessReleaseId": "DH-20261210-CRM-GEO-DATE-3330"
 }
