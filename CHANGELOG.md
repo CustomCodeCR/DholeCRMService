@@ -1,3 +1,7 @@
+## [1.49.0] - 2026-12-10
+
+- Filtros de fecha de creación y ubicación; búsqueda de direcciones en cuentas y prospectos.
+
 ## [1.48.1] - 2026-12-09
 
 - PATCH: creación exclusiva Shipper sin categoría ni ejecutivo, sin registro de asignación ficticio; acceso del creador conservado y edición de cuentas sin clasificación permitida. Resto de relaciones conserva políticas de categoría y asignación. Migración amplía exclusivamente el CHECK de categoría sin modificar datos históricos. CI y staging pendientes.

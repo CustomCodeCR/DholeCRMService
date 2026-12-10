@@ -157,19 +157,56 @@ internal static class LeadEndpoints
     }
 
     private static async Task<IResult> List(CrmDbContext db, HttpContext http,
-        string? q, int? page, int? pageSize, CancellationToken ct)
+        string? q, Guid? countryId, string? admin1Code, string? admin2Code, string? admin3Code, string? admin3Name, DateOnly? createdFrom, DateOnly? createdTo, string? createdSort,
+        int? page, int? pageSize, CancellationToken ct)
     {
         if (!CrmDataEndpoints.HasRead(http, "lead")) return CrmAccess.Denied();
         var query = db.Leads.AsNoTracking().Where(x => x.ArchivedAt == null);
         if (!CrmAccess.Scope(http, "crm.lead.read-all"))
             query = query.Where(x => x.ExecutiveUserId == CrmAccess.UserId(http));
+        if (q is { Length: > 220 }) return CrmDataEndpoints.Bad("Lead search term too long");
         if (!string.IsNullOrWhiteSpace(q))
-            query = query.Where(x => x.Name.ToLower().Contains(q.ToLower()) ||
-                                     (x.CompanyName != null && x.CompanyName.ToLower().Contains(q.ToLower())));
+        {
+            var term = q.Trim().ToLowerInvariant();
+            query = query.Where(x => x.Name.ToLower().Contains(term) || (x.CompanyName != null && x.CompanyName.ToLower().Contains(term)) || (x.TaxId != null && x.TaxId.ToLower().Contains(term)) || db.LeadAddresses.Any(a => a.LeadId == x.Id && (a.AddressText.ToLower().Contains(term) || (a.Location != null && a.Location.ToLower().Contains(term)) || (a.Admin1Name != null && a.Admin1Name.ToLower().Contains(term)) || (a.Admin2Name != null && a.Admin2Name.ToLower().Contains(term)) || (a.Admin3Name != null && a.Admin3Name.ToLower().Contains(term)) || (a.PostalCode != null && a.PostalCode.Contains(term)))));
+        }
+        if (createdFrom > createdTo || createdFrom == DateOnly.MaxValue || createdTo == DateOnly.MaxValue || (createdSort is not null && createdSort is not ("asc" or "desc")) || new[] { admin1Code, admin2Code, admin3Code, admin3Name }.Any(x => x is { Length: > 200 }))
+            return CrmDataEndpoints.Bad("Invalid creation date or location filter");
+        // Inclusive business dates in Costa Rica (UTC-06:00).
+        if (createdFrom is { } start)
+        {
+            var fromUtc = start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(6);
+            query = query.Where(x => x.CreatedAt >= fromUtc);
+        }
+        if (createdTo is { } end)
+        {
+            var untilUtc = end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(6);
+            query = query.Where(x => x.CreatedAt < untilUtc);
+        }
+        // All geographic levels must match the same registered address.
+        if (!string.IsNullOrWhiteSpace(admin1Code) || !string.IsNullOrWhiteSpace(admin2Code) || !string.IsNullOrWhiteSpace(admin3Code) || !string.IsNullOrWhiteSpace(admin3Name))
+        {
+            var addresses = db.LeadAddresses.AsNoTracking();
+            if (countryId.HasValue) addresses = addresses.Where(a => a.CountryId == countryId);
+            if (!string.IsNullOrWhiteSpace(admin1Code)) addresses = addresses.Where(a => a.Admin1Code == admin1Code);
+            if (!string.IsNullOrWhiteSpace(admin2Code)) addresses = addresses.Where(a => a.Admin2Code == admin2Code);
+            if (!string.IsNullOrWhiteSpace(admin3Code)) addresses = addresses.Where(a => a.Admin3Code == admin3Code);
+            if (!string.IsNullOrWhiteSpace(admin3Name))
+            {
+                var district = admin3Name.Trim().ToLowerInvariant();
+                addresses = addresses.Where(a => a.Admin3Name != null && a.Admin3Name.ToLower().Contains(district));
+            }
+            query = query.Where(x => addresses.Any(a => a.LeadId == x.Id));
+        }
+        else if (countryId.HasValue)
+            query = query.Where(x => x.CountryId == countryId || db.LeadAddresses.Any(a => a.LeadId == x.Id && a.CountryId == countryId));
+        var ordered = createdSort == "asc" ? query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+            : createdSort == "desc" ? query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
+            : query.OrderBy(x => x.Name).ThenBy(x => x.Id);
         var total = await query.CountAsync(ct);
         var number = Math.Max(1, page ?? 1);
         var size = Math.Clamp(pageSize ?? 25, 1, 100);
-        return Results.Ok(new { items = await query.OrderBy(x => x.Name).ThenBy(x => x.Id)
+        return Results.Ok(new { items = await ordered
             .Skip((number - 1) * size).Take(size).ToListAsync(ct), total, page = number, pageSize = size });
     }
     private static async Task<IResult> Get(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
