@@ -1,5 +1,7 @@
 ## [1.49.0] - 2026-12-10
 
+- Actualiza Microsoft.Bcl.Cryptography a 10.0.16 para resolver GHSA-jhxf-6qff-p2jg.
+
 - Filtros de fecha de creación y ubicación; búsqueda de direcciones en cuentas y prospectos.
 
 ## [1.48.1] - 2026-12-09
