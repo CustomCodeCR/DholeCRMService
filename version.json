@@ -3,8 +3,8 @@
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
   "version": "1.49.0",
-  "ecosystemVersion": "3.32.0",
-  "releaseId": "DH-20261210-CRM-GEO-DATE-3320",
+  "ecosystemVersion": "3.33.0",
+  "releaseId": "DH-20261210-CRM-GEO-DATE-3330",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-CRM-GEO-DATE-3320"
+  "businessReleaseId": "DH-20261210-CRM-GEO-DATE-3330"
 }
