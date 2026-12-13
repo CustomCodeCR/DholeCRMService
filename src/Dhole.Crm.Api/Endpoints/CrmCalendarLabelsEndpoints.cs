@@ -14,9 +14,9 @@ internal static class CrmCalendarLabelsEndpoints
 {
     public static RouteGroupBuilder MapCalendarLabels(this RouteGroupBuilder group)
     {
-        group.MapGet("/calendar/labels", Get);
-        group.MapGet("/calendar/users", GetUserDirectory);
-        group.MapGet("/calendar/invitees", GetInviteeDirectory);
+        group.MapGet("/calendar/labels", Get).RequireExactCrmScope("dhole.crm.calendar.view-labels");
+        group.MapGet("/calendar/users", GetUserDirectory).RequireExactCrmScope("dhole.crm.calendar.view-users");
+        group.MapGet("/calendar/invitees", GetInviteeDirectory).RequireExactCrmScope("dhole.crm.calendar.view-invitees");
         return group;
     }
 

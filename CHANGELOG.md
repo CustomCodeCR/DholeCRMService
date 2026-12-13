@@ -1,3 +1,36 @@
+## [2.3.3] - 2026-12-13
+
+- Isolate realtime durability scenarios in dedicated PostgreSQL test databases so the global outbox dispatcher does not claim unrelated integration-test events. Preserve all 1000-event, retry, DLQ and idempotency assertions; no runtime changes. Coordinated candidate 7.0.22, CI pending.
+
+## [2.3.2] - 2026-12-13
+
+- Correct release heading format and synchronize candidate versions for mandatory semantic-version validation.
+
+## [2.3.1] - 2026-12-13
+
+- Reconcile production deployment artifacts, health checks, lease and SLO safeguards with the granular CRM candidate. Preserve geography regression coverage with explicit route scopes, and archive master-only release evidence. CI and coordinated staging pending.
+
+## [2.3.0] - 2026-12-13 (candidate batch 65)
+
+- Require 19 exact scopes for followup policy, followup actions, reminders and outbox. Keep existing commercial access, conditional activity-owner/invitee authorization, version checks, recipient filtering, deduplication and delivery behavior. Replace the uncatalogued shared replay capability with two independently assignable scopes; no broad grants. Coordinated Auth and staging required.
+
+## [2.2.0] - 2026-12-13 (candidate batch 61)
+
+- Add 32 exact endpoint scopes for leads, lead contacts/addresses, commercial activities, bitacora, calendar and reporting; preserve original live Auth, record visibility, ownership, state and realtime logic.
+- Keep existing dedicated lead mutations, activity creation/archive and technical lead realtime access unchanged. Auth migration, callers and staging require coordination.
+
+## [2.1.1] - 2026-12-13 (candidate batch 57)
+
+- Update real HTTP/realtime test identities with exact endpoint permissions; assert legacy-only read-all remains denied and cross-portfolio ownership remains enforced.
+
+## [2.1.0] - 2026-12-13 (candidate batch 57)
+
+- Require 28 independent account, contact and opportunity endpoint capabilities in addition to existing effective permission and record ownership checks.
+
+## [2.0.0] - 2026-12-12 (partial candidate; not deployable)
+
+- MAJOR, batch 36: require the dedicated CRM route inventory machine capability and exact source/target claims. Reject legacy and wildcard-only authorization, ordinary sessions and impersonation. Coordinate Gateway rollout; leave CRM business REST, gRPC, ownership, persistence and realtime contracts unchanged.
+
 ## [1.49.1] - 2026-12-10
 
 - Corrige edición geográfica de ubicaciones de prospectos sin exigir coordenadas; conserva compatibilidad REST y realtime.

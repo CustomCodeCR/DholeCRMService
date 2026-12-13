@@ -12,7 +12,7 @@ internal static class CrmActivityReportEndpoints
 
     public static RouteGroupBuilder MapActivityReports(this RouteGroupBuilder g)
     {
-        g.MapGet("/activities/report", Report);
+        g.MapGet("/activities/report", Report).RequireExactCrmScope("dhole.crm.activities.view-report");
         return g;
     }
 

@@ -22,9 +22,9 @@ internal static class LeadAddressEndpoints
 {
     public static RouteGroupBuilder MapLeadAddresses(this RouteGroupBuilder group)
     {
-        group.MapGet("/leads/{id:guid}/addresses", List);
-        group.MapPost("/leads/{id:guid}/addresses", Create);
-        group.MapPatch("/lead-addresses/{id:guid}", Patch);
+        group.MapGet("/leads/{id:guid}/addresses", List).RequireExactCrmScope("dhole.crm.lead-addresses.view");
+        group.MapPost("/leads/{id:guid}/addresses", Create).RequireExactCrmScope("dhole.crm.lead-addresses.create");
+        group.MapPatch("/lead-addresses/{id:guid}", Patch).RequireExactCrmScope("dhole.crm.lead-addresses.edit");
         return group;
     }
     private static async Task<Lead?> VisibleLead(Guid id, CrmDbContext db, HttpContext h, CancellationToken ct)

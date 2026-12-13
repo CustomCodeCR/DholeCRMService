@@ -3,14 +3,17 @@ name: Deploy Dhole CRM - Production
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   packages: read
 
 concurrency:
-  group: dhole-crm-production
+  group: dhole-crm-production-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 env:
@@ -20,7 +23,37 @@ env:
   COMPOSE_PROJECT: dhole
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHA_TAG="$(printf '%.12s' "$GITHUB_SHA")"
+          docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Api/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dhole/crm-api:latest -t "dhole/crm-api:latest-$SHA_TAG" .
+          docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Workers/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dhole/crm-workers:latest -t "dhole/crm-workers:latest-$SHA_TAG" .
+      - name: Export exact production images
+        run: |
+          set -euo pipefail
+          mkdir -p image-bundle
+          docker save "dhole/crm-api:latest-${GITHUB_SHA::12}" "dhole/crm-workers:latest-${GITHUB_SHA::12}" | gzip -1 > image-bundle/images.tar.gz
+          (cd image-bundle && sha256sum images.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crm-production-images-${{ github.sha }}-${{ github.run_id }}
+          path: image-bundle/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
   deploy:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: build
+    # Always deploy master pushes; require CI and staging before merging the release.
     runs-on: dhole-production
     steps:
       - name: Acquire host deployment lease (shared)
@@ -61,6 +94,10 @@ jobs:
           echo "::error::Host deployment lease unavailable; no deployment performed"
           kill "$keeper" 2>/dev/null || true
           exit 1
+      - name: Record deploy start
+        run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
+          echo "DHOLE_DEPLOY_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - name: Load Dhole deployment infrastructure
         run: |
@@ -90,6 +127,39 @@ jobs:
           set -euo pipefail
           command -v curl >/dev/null
           docker compose --env-file "$DHOLE_ENV_FILE" -f "$COMPOSE_FILE" -p "$COMPOSE_PROJECT" config -q
+      - name: Download exact production images
+        id: artifact_download
+        uses: actions/download-artifact@v4
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: crm-production-images-${{ github.sha }}-${{ github.run_id }}
+          path: image-bundle
+      - name: Clear partial artifact before retry
+        if: ${{ !cancelled() && steps.artifact_download.outcome != 'success' }}
+        run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
+          rm -rf image-bundle
+      - name: Retry exact production image download
+        if: ${{ !cancelled() && steps.artifact_download.outcome != 'success' }}
+        uses: actions/download-artifact@v4
+        timeout-minutes: 1
+        with:
+          name: crm-production-images-${{ github.sha }}-${{ github.run_id }}
+          path: image-bundle
+      - name: Load verified production images
+        run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
+          set -euo pipefail
+          (cd image-bundle && sha256sum -c SHA256SUMS)
+          docker load -i image-bundle/images.tar.gz
+          for image in dhole/crm-api dhole/crm-workers; do
+            exact="$image:latest-${GITHUB_SHA::12}"
+            docker image inspect "$exact" >/dev/null
+            docker tag "$exact" "$image:latest"
+            test "$(docker image inspect -f '{{.Id}}' "$image:latest")" = "$(docker image inspect -f '{{.Id}}' "$exact")"
+          done
+          rm -rf image-bundle
       - name: Ensure dedicated CRM database on existing PostgreSQL
         run: |
           [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
@@ -104,15 +174,6 @@ jobs:
           # tables are created only by EF Core MigrateAsync from the compiled assembly.
           docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Migrator/Dockerfile -t dhole/crm-migrator:latest .
           docker run --rm --network "$DHOLE_NETWORK" --env-file "$DHOLE_ENV_FILE" dhole/crm-migrator:latest
-      - name: Build images
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
-          set -euo pipefail
-          SHA_TAG="$(printf '%.12s' "$GITHUB_SHA")"
-          docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Api/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dhole/crm-api:latest -t "dhole/crm-api:latest-$SHA_TAG" .
-          docker build --pull --build-arg GITHUB_ACTOR="$GITHUB_ACTOR" --secret id=github_token,env=GITHUB_TOKEN -f src/Dhole.Crm.Workers/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t dhole/crm-workers:latest -t "dhole/crm-workers:latest-$SHA_TAG" .
       - name: Deploy CRM production
         run: |
           [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
@@ -149,3 +210,23 @@ jobs:
             fi
             echo "$service: ready"
           done
+      - name: Record 300 second deployment SLO
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_RESULT: ${{ job.status }}
+        shell: bash
+        run: |
+          set -eu
+          now=$(date +%s)
+          created=$(curl -fsS --max-time 5 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | python3 -c 'import json,sys; print(json.load(sys.stdin)["created_at"])' 2>/dev/null || true)
+          if [[ -n "$created" ]]; then
+            elapsed=$((now - $(date -d "$created" +%s)))
+            scope="workflow (includes queue)"
+          else
+            elapsed=$((now - ${DHOLE_DEPLOY_STARTED:-$now}))
+            scope="job only (workflow timestamp unavailable)"
+          fi
+          printf '### Deployment SLO\n- Result: %s\n- Elapsed: %ss (%s)\n- Target: <300s\n' "$JOB_RESULT" "$elapsed" "$scope" >> "$GITHUB_STEP_SUMMARY"
+          if (( elapsed >= 300 )); then echo "::warning::Deployment SLO exceeded: ${elapsed}s"; fi

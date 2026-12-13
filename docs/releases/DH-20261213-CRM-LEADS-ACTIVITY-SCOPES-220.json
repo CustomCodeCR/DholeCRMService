@@ -1,0 +1,167 @@
+{
+  "status": "candidate-ci-staging-pending",
+  "version": "2.2.0",
+  "routes": [
+    {
+      "method": "GET",
+      "route": "/api/crm/leads",
+      "scope": "dhole.crm.leads.view"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/assigned-executives",
+      "scope": "dhole.crm.leads.view-assigned-executives"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/{id:guid}",
+      "scope": "dhole.crm.leads.view-detail"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/{id:guid}/change-history",
+      "scope": "dhole.crm.leads.view-change-history"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/{id:guid}/opportunities",
+      "scope": "dhole.crm.leads.view-opportunities"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/{id:guid}/quotes",
+      "scope": "dhole.crm.leads.view-quotes"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/{id:guid}/contacts",
+      "scope": "dhole.crm.lead-contacts.view"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/leads/{id:guid}/contacts",
+      "scope": "dhole.crm.lead-contacts.create"
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/crm/leads/{id:guid}/contacts/{contactId:guid}",
+      "scope": "dhole.crm.lead-contacts.edit"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/crm/leads/{id:guid}/contacts/{contactId:guid}",
+      "scope": "dhole.crm.lead-contacts.delete"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/leads/{id:guid}/addresses",
+      "scope": "dhole.crm.lead-addresses.view"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/leads/{id:guid}/addresses",
+      "scope": "dhole.crm.lead-addresses.create"
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/crm/lead-addresses/{id:guid}",
+      "scope": "dhole.crm.lead-addresses.edit"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities",
+      "scope": "dhole.crm.activities.view"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities/bitacora",
+      "scope": "dhole.crm.activities.view-bitacora"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities/{id:guid}",
+      "scope": "dhole.crm.activities.view-detail"
+    },
+    {
+      "method": "PATCH",
+      "route": "/api/crm/activities/{id:guid}",
+      "scope": "dhole.crm.activities.edit"
+    },
+    {
+      "method": "PUT",
+      "route": "/api/crm/activities/{id:guid}/details",
+      "scope": "dhole.crm.activities.edit-details"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/activities/{id:guid}/complete",
+      "scope": "dhole.crm.activities.complete"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/activities/{id:guid}/reschedule",
+      "scope": "dhole.crm.activities.reschedule"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/activities/{id:guid}/cancel",
+      "scope": "dhole.crm.activities.cancel"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities/{id:guid}/notes",
+      "scope": "dhole.crm.activities.view-notes"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/activities/{id:guid}/notes",
+      "scope": "dhole.crm.activities.create-note"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/activities/{id:guid}/notes/{noteId:guid}/commitments",
+      "scope": "dhole.crm.activities.create-note-commitments"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities/{id:guid}/commitments",
+      "scope": "dhole.crm.activities.view-commitments"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities/{id:guid}/participants",
+      "scope": "dhole.crm.activities.view-participants"
+    },
+    {
+      "method": "POST",
+      "route": "/api/crm/activities/{id:guid}/participants",
+      "scope": "dhole.crm.activities.add-participant"
+    },
+    {
+      "method": "DELETE",
+      "route": "/api/crm/activities/{id:guid}/participants/{participantId:guid}",
+      "scope": "dhole.crm.activities.remove-participant"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/activities/report",
+      "scope": "dhole.crm.activities.view-report"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/calendar/labels",
+      "scope": "dhole.crm.calendar.view-labels"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/calendar/users",
+      "scope": "dhole.crm.calendar.view-users"
+    },
+    {
+      "method": "GET",
+      "route": "/api/crm/calendar/invitees",
+      "scope": "dhole.crm.calendar.view-invitees"
+    }
+  ],
+  "productionDeploymentAuthorized": false
+}
