@@ -1,3 +1,7 @@
+## [2.3.0] - 2026-12-13 (candidate batch 65)
+
+- Require 19 exact scopes for followup policy, followup actions, reminders and outbox. Keep existing commercial access, conditional activity-owner/invitee authorization, version checks, recipient filtering, deduplication and delivery behavior. Replace the uncatalogued shared replay capability with two independently assignable scopes; no broad grants. Coordinated Auth and staging required.
+
 ## [2.2.0] - 2026-12-13 (candidate batch 61)
 
 - Add 32 exact endpoint scopes for leads, lead contacts/addresses, commercial activities, bitacora, calendar and reporting; preserve original live Auth, record visibility, ownership, state and realtime logic.

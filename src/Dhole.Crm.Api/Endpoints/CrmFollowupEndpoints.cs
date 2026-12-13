@@ -25,26 +25,26 @@ internal static class CrmFollowupEndpoints
 {
     public static RouteGroupBuilder MapFollowups(this RouteGroupBuilder group)
     {
-        group.MapGet("/accounts/{accountId:guid}/followup-policy",GetPolicy);
-        group.MapPut("/accounts/{accountId:guid}/followup-policy",UpsertPolicy);
-        group.MapGet("/followups",List);
-        group.MapGet("/followups/{id:guid}",Get);
-        group.MapGet("/followups/{id:guid}/origin",GetOrigin);
-        group.MapPost("/followups",Create);
-        group.MapGet("/followups/{id:guid}/invitees",ListInvitees);
-        group.MapPut("/followups/{id:guid}/invitees",ReplaceInvitees);
-        group.MapPut("/followups/{id:guid}/details",UpdateDetails);
-        group.MapPost("/followups/{id:guid}/reschedule",Reschedule);
-        group.MapPost("/followups/{id:guid}/complete",Complete);
-        group.MapPost("/followups/{id:guid}/reopen",Reopen);
-        group.MapPost("/followups/{id:guid}/cancel",Cancel);
-        group.MapPost("/followups/{id:guid}/archive",Archive);
+        group.MapGet("/accounts/{accountId:guid}/followup-policy",GetPolicy).RequireExactCrmScope("dhole.crm.followup-policies.view");
+        group.MapPut("/accounts/{accountId:guid}/followup-policy",UpsertPolicy).RequireExactCrmScope("dhole.crm.followup-policies.upsert");
+        group.MapGet("/followups",List).RequireExactCrmScope("dhole.crm.followups.view");
+        group.MapGet("/followups/{id:guid}",Get).RequireExactCrmScope("dhole.crm.followups.view-detail");
+        group.MapGet("/followups/{id:guid}/origin",GetOrigin).RequireExactCrmScope("dhole.crm.followups.view-origin");
+        group.MapPost("/followups",Create).RequireExactCrmScope("dhole.crm.followups.create");
+        group.MapGet("/followups/{id:guid}/invitees",ListInvitees).RequireExactCrmScope("dhole.crm.followups.view-invitees");
+        group.MapPut("/followups/{id:guid}/invitees",ReplaceInvitees).RequireExactCrmScope("dhole.crm.followups.edit-invitees");
+        group.MapPut("/followups/{id:guid}/details",UpdateDetails).RequireExactCrmScope("dhole.crm.followups.edit-details");
+        group.MapPost("/followups/{id:guid}/reschedule",Reschedule).RequireExactCrmScope("dhole.crm.followups.reschedule");
+        group.MapPost("/followups/{id:guid}/complete",Complete).RequireExactCrmScope("dhole.crm.followups.complete");
+        group.MapPost("/followups/{id:guid}/reopen",Reopen).RequireExactCrmScope("dhole.crm.followups.reopen");
+        group.MapPost("/followups/{id:guid}/cancel",Cancel).RequireExactCrmScope("dhole.crm.followups.cancel");
+        group.MapPost("/followups/{id:guid}/archive",Archive).RequireExactCrmScope("dhole.crm.followups.archive");
 
-        group.MapGet("/followups/{id:guid}/history",History);
-        group.MapGet("/followups/{id:guid}/parent-activity",ParentActivity);
-        group.MapGet("/reminders",ListReminders);
-        group.MapGet("/messaging/outbox",ListOutbox);
-        group.MapPost("/reminders/{id:guid}/replay",ReplayUndelivered);
+        group.MapGet("/followups/{id:guid}/history",History).RequireExactCrmScope("dhole.crm.followups.view-history");
+        group.MapGet("/followups/{id:guid}/parent-activity",ParentActivity).RequireExactCrmScope("dhole.crm.followups.view-parent-activity");
+        group.MapGet("/reminders",ListReminders).RequireExactCrmScope("dhole.crm.reminders.view");
+        group.MapGet("/messaging/outbox",ListOutbox).RequireExactCrmScope("dhole.crm.messaging.view-outbox");
+        group.MapPost("/reminders/{id:guid}/replay",ReplayUndelivered).RequireExactCrmScope("dhole.crm.reminders.replay");
         return group;
     }
     private static bool Manage(HttpContext h)=>CrmAccess.Scope(h,"crm.followup.manage");
@@ -690,7 +690,7 @@ internal static class CrmFollowupEndpoints
     private static async Task<IResult> ListOutbox(CrmDbContext db,HttpContext h,
         string? status,int? page,CancellationToken ct)
     {
-        if(!CrmAccess.Scope(h,"crm.reminder.replay"))return CrmAccess.Denied();
+        // Exact endpoint scope is enforced by the live-Auth route filter.
         var q=db.OutboxMessages.AsNoTracking().AsQueryable();
         if(!string.IsNullOrWhiteSpace(status))q=q.Where(x=>x.Status==status);
         return Results.Ok(await q.OrderByDescending(x=>x.CreatedAt)
@@ -701,7 +701,7 @@ internal static class CrmFollowupEndpoints
     private static async Task<IResult> ReplayUndelivered(Guid id,CrmDbContext db,
         HttpContext h,CancellationToken ct)
     {
-        if(!CrmAccess.Scope(h,"crm.reminder.replay"))return CrmAccess.Denied();
+        // Exact endpoint scope is enforced by the live-Auth route filter.
         await using var tx=await db.Database.BeginTransactionAsync(ct);
         var rem=await db.Reminders.FindAsync([id],ct);
         var item=await db.OutboxMessages.FirstOrDefaultAsync(x=>x.ReminderId==id,ct);
