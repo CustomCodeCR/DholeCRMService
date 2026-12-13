@@ -1,3 +1,7 @@
+## [2.3.3] - 2026-12-13
+
+- Isolate realtime durability scenarios in dedicated PostgreSQL test databases so the global outbox dispatcher does not claim unrelated integration-test events. Preserve all 1000-event, retry, DLQ and idempotency assertions; no runtime changes. Coordinated candidate 7.0.22, CI pending.
+
 ## [2.3.2] - 2026-12-13
 
 - Correct release heading format and synchronize candidate versions for mandatory semantic-version validation.

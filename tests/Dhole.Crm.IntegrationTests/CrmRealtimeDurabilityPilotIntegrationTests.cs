@@ -20,10 +20,43 @@ namespace Dhole.Crm.IntegrationTests;
 /// An inconclusive or skipped test does not satisfy the F2 gate.
 /// </summary>
 [TestClass]
+[DoNotParallelize]
 public sealed class CrmRealtimeDurabilityPilotIntegrationTests
 {
-    private static string Postgres => Environment.GetEnvironmentVariable("CRM_TEST_POSTGRES")
+    private static string SharedPostgres => Environment.GetEnvironmentVariable("CRM_TEST_POSTGRES")
         ?? throw new InvalidOperationException("CRM_TEST_POSTGRES required (real PostgreSQL).");
+
+    private string? isolatedDatabase;
+    private string Postgres => new NpgsqlConnectionStringBuilder(SharedPostgres)
+    {
+        Database = isolatedDatabase ?? throw new InvalidOperationException("Isolated test database required."),
+        Pooling = false
+    }.ConnectionString;
+
+    [TestInitialize]
+    public async Task CreateIsolatedDatabaseAsync()
+    {
+        // The dispatcher intentionally claims all ready rows. Other integration
+        // tests and preceding scenarios must not supply its acceptance events.
+        var name = "crm_rt_ci_" + Guid.NewGuid().ToString("N");
+        await using var connection = new NpgsqlConnection(SharedPostgres);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection);
+        await command.ExecuteNonQueryAsync();
+        isolatedDatabase = name;
+    }
+
+    [TestCleanup]
+    public async Task DropIsolatedDatabaseAsync()
+    {
+        if (isolatedDatabase is not { } name) return;
+        // Only the database created by this test instance; never the configured database.
+        await using var connection = new NpgsqlConnection(SharedPostgres);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"DROP DATABASE {name} WITH (FORCE)", connection);
+        await command.ExecuteNonQueryAsync();
+        isolatedDatabase = null;
+    }
 
     private static string Redis => Environment.GetEnvironmentVariable("CRM_TEST_REDIS")
         ?? throw new InvalidOperationException("CRM_TEST_REDIS required (real Redis).");
@@ -43,7 +76,7 @@ public sealed class CrmRealtimeDurabilityPilotIntegrationTests
         payload = new { changedFields = new[] { "status" }, aggregateVersion = 1 }
     });
 
-    private static async Task<CrmDbContext> OpenAsync()
+    private async Task<CrmDbContext> OpenAsync()
     {
         var db = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(Postgres).Options);
         await db.Database.MigrateAsync();
@@ -56,7 +89,7 @@ CREATE TABLE IF NOT EXISTS crm.crm_realtime_pilot_test_effects (
         return db;
     }
 
-    private static async Task<long> ScalarAsync(string sql, Guid eventId)
+    private async Task<long> ScalarAsync(string sql, Guid eventId)
     {
         await using var c = new NpgsqlConnection(Postgres);
         await c.OpenAsync();
