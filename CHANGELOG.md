@@ -1,3 +1,7 @@
+## [2.3.4] - 2026-12-13
+
+- Align HTTP/1 and HTTP/2 request header limits with the bounded 128 KiB granular JWT budget used by Gateway and Auth. Retain all existing authorization, realtime and request body limits. CI/staging pending.
+
 ## [2.3.3] - 2026-12-13
 
 - Isolate realtime durability scenarios in dedicated PostgreSQL test databases so the global outbox dispatcher does not claim unrelated integration-test events. Preserve all 1000-event, retry, DLQ and idempotency assertions; no runtime changes. Coordinated candidate 7.0.22, CI pending.
