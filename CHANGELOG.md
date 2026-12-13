@@ -1,3 +1,7 @@
+## [2.1.1] - 2026-12-13 (candidate batch 57)
+
+- Update real HTTP/realtime test identities with exact endpoint permissions; assert legacy-only read-all remains denied and cross-portfolio ownership remains enforced.
+
 ## [2.1.0] - 2026-12-13 (candidate batch 57)
 
 - Require 28 independent account, contact and opportunity endpoint capabilities in addition to existing effective permission and record ownership checks.

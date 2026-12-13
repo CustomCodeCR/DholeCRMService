@@ -43,14 +43,15 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
         }
     }
 
-    private sealed class F5AuthReferences(Guid owner, Guid reader, Guid forbidden) : IAuthReferenceService
+    private sealed class F5AuthReferences(Guid owner, Guid reader, Guid forbidden, Guid? legacyReader = null) : IAuthReferenceService
     {
         public Task<AuthUserReference?> GetActiveAsync(Guid id, CancellationToken ct)
         {
             string[]? scopes =
-                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update"] :
-                id == reader ? ["crm.account.read-all", "crm.lead.read-all"] :
-                id == forbidden ? ["crm.account.read"] : null;
+                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update", "dhole.crm.accounts.view-detail", "dhole.crm.accounts.edit-logo", "dhole.crm.accounts.create-business-activity"] :
+                id == reader ? ["crm.account.read-all", "crm.lead.read-all", "dhole.crm.accounts.view-detail"] :
+                id == forbidden ? ["crm.account.read", "dhole.crm.accounts.view-detail"] :
+                id == legacyReader ? ["crm.account.read-all"] : null;
             return Task.FromResult(scopes is null
                 ? null : new AuthUserReference(id, true, scopes));
         }
@@ -212,7 +213,8 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
         builder.Services.AddCrmInfrastructure();
         builder.Services.AddMemoryCache();
         builder.Services.AddHttpClient();
-        builder.Services.AddSingleton<IAuthReferenceService>(new F5AuthReferences(owner, reader, forbidden));
+        var legacyReader = Guid.NewGuid();
+        builder.Services.AddSingleton<IAuthReferenceService>(new F5AuthReferences(owner, reader, forbidden, legacyReader));
         builder.Services.AddSingleton<IConfigReferenceService>(new F5ConfigReferences());
         builder.Services.AddAuthentication("F5-CI")
             .AddScheme<AuthenticationSchemeOptions, F5AuthenticationHandler>("F5-CI", _ => { });
@@ -239,6 +241,11 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
         using (var forbiddenRequest = Request(HttpMethod.Get, $"/api/crm/accounts/{account.Id:D}", forbidden))
         using (var denied = await client.SendAsync(forbiddenRequest))
             Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        // A cross-portfolio reader still needs the new endpoint capability.
+        using (var legacyRequest = Request(HttpMethod.Get, $"/api/crm/accounts/{account.Id:D}", legacyReader))
+        using (var legacyDenied = await client.SendAsync(legacyRequest))
+            Assert.AreEqual(HttpStatusCode.Forbidden, legacyDenied.StatusCode);
 
         // A stale write cannot introduce an extra event or silently overwrite version 2.
         using (var staleRequest = Request(HttpMethod.Patch, $"/api/crm/accounts/{account.Id:D}", owner, update))
