@@ -1,4 +1,8 @@
-## 2.3.1 - 2026-12-13
+## [2.3.2] - 2026-12-13
+
+- Correct release heading format and synchronize candidate versions for mandatory semantic-version validation.
+
+## [2.3.1] - 2026-12-13
 
 - Reconcile production deployment artifacts, health checks, lease and SLO safeguards with the granular CRM candidate. Preserve geography regression coverage with explicit route scopes, and archive master-only release evidence. CI and coordinated staging pending.
 
