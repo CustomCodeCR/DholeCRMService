@@ -1,3 +1,7 @@
+## 2.3.1 - 2026-12-13
+
+- Reconcile production deployment artifacts, health checks, lease and SLO safeguards with the granular CRM candidate. Preserve geography regression coverage with explicit route scopes, and archive master-only release evidence. CI and coordinated staging pending.
+
 ## [2.3.0] - 2026-12-13 (candidate batch 65)
 
 - Require 19 exact scopes for followup policy, followup actions, reminders and outbox. Keep existing commercial access, conditional activity-owner/invitee authorization, version checks, recipient filtering, deduplication and delivery behavior. Replace the uncatalogued shared replay capability with two independently assignable scopes; no broad grants. Coordinated Auth and staging required.
