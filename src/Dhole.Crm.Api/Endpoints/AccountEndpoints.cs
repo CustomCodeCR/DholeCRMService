@@ -68,6 +68,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> AccountLabels(
         string? ids, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-labels")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var tokens = ids?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
         if (tokens.Length is < 1 or > 100 || ids is { Length: > 3700 } ||
@@ -88,6 +89,7 @@ internal static class AccountEndpoints
         CrmDbContext db, HttpContext http, IAuthReferenceService auth,
         IMemoryCache cache, ILoggerFactory loggerFactory, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-filter-options")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var assigned = await CrmAccess.VisibleAccounts(db, http).AsNoTracking()
             .Select(x => new { x.ExecutiveUserId, x.IsCastroFallasExecutive })
@@ -256,6 +258,7 @@ internal static class AccountEndpoints
     }
     private static async Task<IResult> Get(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-detail")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
         if (account is null) return Results.NotFound();
@@ -269,6 +272,7 @@ internal static class AccountEndpoints
         string? ids, CrmDbContext db, HttpContext http, IAuthReferenceService auth,
         IMemoryCache cache, ILoggerFactory loggerFactory, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-assigned-executives")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var parts = (ids ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length is < 1 or > 100 || parts.Any(x => !Guid.TryParse(x, out _)))
@@ -334,6 +338,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> GetQuoteDeliveryPreference(
         Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-quote-delivery-preference")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.read") &&
             !CrmAccess.Scope(http, "crm.account.read-all"))
             return CrmAccess.Denied();
@@ -361,6 +366,7 @@ internal static class AccountEndpoints
         Guid id, UpdateQuoteDeliveryPreferenceRequest request,
         CrmDbContext db, HttpContext http, IConfiguration configuration, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.edit-quote-delivery-preference")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.update"))
             return CrmAccess.Denied();
         if (request.DeliveryTarget is not ("seller" or "client"))
@@ -431,6 +437,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> AssignedExecutive(Guid id, CrmDbContext db,
         HttpContext http, IAuthReferenceService auth, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-assigned-executive")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
@@ -714,6 +721,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> SetLogo(Guid id, SetAccountLogoRequest request, CrmDbContext db,
         HttpContext http, IConfiguration flags, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.edit-logo")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.update")) return CrmAccess.Denied();
         var account = await db.Accounts.FindAsync([id], ct);
         if (account is null || account.ArchivedAt is not null) return Results.NotFound();
@@ -792,6 +800,7 @@ internal static class AccountEndpoints
         HttpContext http, IAuthReferenceService auth, IMemoryCache cache,
         int? page, int? pageSize, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-change-history")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         if (!await CrmAccess.CanSeeAccount(db, http, id, ct)) return Results.NotFound();
 
@@ -847,6 +856,7 @@ internal static class AccountEndpoints
 
     private static async Task<IResult> Assignments(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-assignments")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (account is null) return Results.NotFound();
@@ -856,6 +866,7 @@ internal static class AccountEndpoints
     }
     private static async Task<IResult> Activities(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-business-activities")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (account is null) return Results.NotFound();
@@ -866,6 +877,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> AddActivity(Guid id, AddBusinessActivityRequest request, CrmDbContext db,
         HttpContext http, IConfiguration flags, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.create-business-activity")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.update")) return CrmAccess.Denied();
         var account = await db.Accounts.FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
         if (account is null) return Results.NotFound();

@@ -1,3 +1,7 @@
+## [2.1.0] - 2026-12-13 (candidate batch 57)
+
+- Require 28 independent account, contact and opportunity endpoint capabilities in addition to existing effective permission and record ownership checks.
+
 ## [2.0.0] - 2026-12-12 (partial candidate; not deployable)
 
 - MAJOR, batch 36: require the dedicated CRM route inventory machine capability and exact source/target claims. Reject legacy and wildcard-only authorization, ordinary sessions and impersonation. Coordinate Gateway rollout; leave CRM business REST, gRPC, ownership, persistence and realtime contracts unchanged.
