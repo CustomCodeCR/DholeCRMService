@@ -48,7 +48,7 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
         public Task<AuthUserReference?> GetActiveAsync(Guid id, CancellationToken ct)
         {
             string[]? scopes =
-                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update", "dhole.crm.accounts.view-detail", "dhole.crm.accounts.edit-logo", "dhole.crm.accounts.create-business-activity"] :
+                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update", "dhole.crm.lead-addresses.create", "dhole.crm.lead-addresses.view", "dhole.crm.lead-addresses.edit", "dhole.crm.accounts.view-detail", "dhole.crm.accounts.edit-logo", "dhole.crm.accounts.create-business-activity"] :
                 id == reader ? ["crm.account.read-all", "crm.lead.read-all", "dhole.crm.accounts.view-detail"] :
                 id == forbidden ? ["crm.account.read", "dhole.crm.accounts.view-detail"] :
                 id == legacyReader ? ["crm.account.read-all"] : null;

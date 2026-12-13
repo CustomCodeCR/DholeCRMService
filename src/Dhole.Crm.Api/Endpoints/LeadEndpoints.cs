@@ -23,14 +23,14 @@ internal static class LeadEndpoints
 {
     public static RouteGroupBuilder MapLeads(this RouteGroupBuilder group)
     {
-        group.MapGet("/leads", List);
-        group.MapGet("/leads/assigned-executives", AssignedExecutives);
+        group.MapGet("/leads", List).RequireExactCrmScope("dhole.crm.leads.view");
+        group.MapGet("/leads/assigned-executives", AssignedExecutives).RequireExactCrmScope("dhole.crm.leads.view-assigned-executives");
         group.MapGet("/leads/realtime-access", (HttpContext http) =>
             CrmDataEndpoints.HasRead(http, "lead") ? Results.Ok() : CrmAccess.Denied());
-        group.MapGet("/leads/{id:guid}", Get);
-        group.MapGet("/leads/{id:guid}/change-history", ChangeHistory);
-        group.MapGet("/leads/{id:guid}/opportunities", ListLeadOpportunities);
-        group.MapGet("/leads/{id:guid}/quotes", ListLeadQuotes);
+        group.MapGet("/leads/{id:guid}", Get).RequireExactCrmScope("dhole.crm.leads.view-detail");
+        group.MapGet("/leads/{id:guid}/change-history", ChangeHistory).RequireExactCrmScope("dhole.crm.leads.view-change-history");
+        group.MapGet("/leads/{id:guid}/opportunities", ListLeadOpportunities).RequireExactCrmScope("dhole.crm.leads.view-opportunities");
+        group.MapGet("/leads/{id:guid}/quotes", ListLeadQuotes).RequireExactCrmScope("dhole.crm.leads.view-quotes");
         group.MapPost("/leads", Create);
         group.MapPatch("/leads/{id:guid}", Patch);
         group.MapPost("/leads/{id:guid}/convert", Convert);

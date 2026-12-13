@@ -1,3 +1,8 @@
+## [2.2.0] - 2026-12-13 (candidate batch 61)
+
+- Add 32 exact endpoint scopes for leads, lead contacts/addresses, commercial activities, bitacora, calendar and reporting; preserve original live Auth, record visibility, ownership, state and realtime logic.
+- Keep existing dedicated lead mutations, activity creation/archive and technical lead realtime access unchanged. Auth migration, callers and staging require coordination.
+
 ## [2.1.1] - 2026-12-13 (candidate batch 57)
 
 - Update real HTTP/realtime test identities with exact endpoint permissions; assert legacy-only read-all remains denied and cross-portfolio ownership remains enforced.
