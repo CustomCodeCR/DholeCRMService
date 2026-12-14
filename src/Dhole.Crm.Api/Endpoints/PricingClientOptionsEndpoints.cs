@@ -162,7 +162,7 @@ internal static class PricingClientOptionsEndpoints
                 .Where(a => accountIds.Contains(a.AccountId) && a.ContactId == null)
                 .Select(a => new { a.AccountId, a.AddressType, a.AddressText }).ToArrayAsync(ct);
             foreach (var group in registered.GroupBy(a => a.AccountId))
-                roadAddresses[group.Key] = ResolveRoadDocumentAddress(group.Select(a => (a.AddressType, a.AddressText)));
+                roadAddresses[group.Key] = Dhole.Crm.Application.RoadDocumentAddressResolver.Resolve(group.Select(a => (a.AddressType, a.AddressText)));
         }
         return Results.Ok(new {
             originPartyRole = partyRole,
@@ -179,19 +179,4 @@ internal static class PricingClientOptionsEndpoints
         });
     }
 
-    // Existing CRM address types are BILLING, WORK and OTHER (custom values also supported).
-    // Ambiguity at the preferred type must not silently select another address.
-    internal static string ResolveRoadDocumentAddress(IEnumerable<(string Type, string Text)> addresses)
-    {
-        var candidates = addresses.Where(a => !string.IsNullOrWhiteSpace(a.Text))
-            .Select(a => (Type: a.Type?.Trim().ToUpperInvariant() ?? "", Text: a.Text.Trim())).ToArray();
-        foreach (var type in new[] { "BILLING", "WORK" })
-        {
-            var preferred = candidates.Where(a => a.Type == type).Select(a => a.Text)
-                .Distinct(StringComparer.Ordinal).ToArray();
-            if (preferred.Length > 0) return preferred.Length == 1 ? preferred[0] : "";
-        }
-        var all = candidates.Select(a => a.Text).Distinct(StringComparer.Ordinal).ToArray();
-        return all.Length == 1 ? all[0] : "";
-    }
 }
