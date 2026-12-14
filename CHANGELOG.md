@@ -1,3 +1,8 @@
+## [2.3.5] - 2026-12-14
+
+- Resolve authorized operational party addresses from CRM for road documents, prefer unique BILLING then WORK, and preserve ambiguity.
+- Coordinated ecosystem 7.0.37; CI and staging pending; no production authorization.
+
 ## [2.3.4] - 2026-12-13
 
 - Align HTTP/1 and HTTP/2 request header limits with the bounded 128 KiB granular JWT budget used by Gateway and Auth. Retain all existing authorization, realtime and request body limits. CI/staging pending.
