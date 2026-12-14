@@ -60,7 +60,7 @@ internal static class PricingClientOptionsEndpoints
 
     private static async Task<IResult> List(CrmDbContext db, HttpContext http,
         IAuthReferenceService auth, string? mode, string? q, Guid? selectedClientId, Guid? sellerUserId,
-        int? page, int? pageSize, string? originPartyRole, string? selectedPartyIds, CancellationToken ct)
+        int? page, int? pageSize, string? originPartyRole, string? selectedPartyIds, bool? includeRoadDocumentAddress, CancellationToken ct)
     {
         if (mode is not ("request" or "create" or "operations"))
             return CrmDataEndpoints.Bad("Invalid pricing client mode");
@@ -78,6 +78,10 @@ internal static class PricingClientOptionsEndpoints
                 return CrmDataEndpoints.Bad("Invalid Origin party selection");
             partyIds = tokens.Select(Guid.Parse).Distinct().ToArray();
         }
+        // Only explicit, role-filtered linked-account lookups may request business addresses.
+        // Never expose addresses in the general picker or contact-address directory.
+        if (includeRoadDocumentAddress == true && (partyRole is null || partyIds is null))
+            return CrmDataEndpoints.Bad("Road document address requires selected Origin parties");
         var operationsSelect = operations && CrmAccess.Scope(http, "operations.crm.account.select");
         var accountsAllowed = operationsSelect || CrmDataEndpoints.HasRead(http, "account");
         var leadsAllowed = !operations && CrmDataEndpoints.HasRead(http, "lead");
@@ -150,16 +154,44 @@ internal static class PricingClientOptionsEndpoints
             return (id, name: person?.DisplayName?.Trim() ?? "Vendedor no disponible");
         }));
         var byId = names.ToDictionary(x => x.id, x => x.name);
+        var roadAddresses = new Dictionary<Guid, string>();
+        if (includeRoadDocumentAddress == true)
+        {
+            var accountIds = rows.Where(x => x.Kind == "account").Select(x => x.Id).ToArray();
+            var registered = await db.Addresses.AsNoTracking()
+                .Where(a => accountIds.Contains(a.AccountId) && a.ContactId == null)
+                .Select(a => new { a.AccountId, a.AddressType, a.AddressText }).ToArrayAsync(ct);
+            foreach (var group in registered.GroupBy(a => a.AccountId))
+                roadAddresses[group.Key] = ResolveRoadDocumentAddress(group.Select(a => (a.AddressType, a.AddressText)));
+        }
         return Results.Ok(new {
             originPartyRole = partyRole,
             items = rows.Select(x => new {
                 kind = x.Kind, id = x.Id, displayName = x.DisplayName,
                 legalName = x.LegalName, taxId = x.TaxId, countryId = x.CountryId,
+                roadDocumentAddress = includeRoadDocumentAddress == true && x.Kind == "account"
+                    ? roadAddresses.GetValueOrDefault(x.Id, "") : null,
                 executiveUserId = x.ExecutiveUserId,
                 isCastroFallasExecutive = x.IsCastroFallasExecutive,
                 executiveName = x.IsCastroFallasExecutive ? "Castro Fallas" :
                     byId.GetValueOrDefault(x.ExecutiveUserId, "Vendedor no disponible")
             }), total, page = p, pageSize = size
         });
+    }
+
+    // Existing CRM address types are BILLING, WORK and OTHER (custom values also supported).
+    // Ambiguity at the preferred type must not silently select another address.
+    internal static string ResolveRoadDocumentAddress(IEnumerable<(string Type, string Text)> addresses)
+    {
+        var candidates = addresses.Where(a => !string.IsNullOrWhiteSpace(a.Text))
+            .Select(a => (Type: a.Type?.Trim().ToUpperInvariant() ?? "", Text: a.Text.Trim())).ToArray();
+        foreach (var type in new[] { "BILLING", "WORK" })
+        {
+            var preferred = candidates.Where(a => a.Type == type).Select(a => a.Text)
+                .Distinct(StringComparer.Ordinal).ToArray();
+            if (preferred.Length > 0) return preferred.Length == 1 ? preferred[0] : "";
+        }
+        var all = candidates.Select(a => a.Text).Distinct(StringComparer.Ordinal).ToArray();
+        return all.Length == 1 ? all[0] : "";
     }
 }
