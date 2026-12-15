@@ -160,9 +160,12 @@ internal static class PricingClientOptionsEndpoints
             var accountIds = rows.Where(x => x.Kind == "account").Select(x => x.Id).ToArray();
             var registered = await db.Addresses.AsNoTracking()
                 .Where(a => accountIds.Contains(a.AccountId) && a.ContactId == null)
-                .Select(a => new { a.AccountId, a.AddressType, a.AddressText }).ToArrayAsync(ct);
+                .Select(a => new { a.AccountId, a.AddressType, a.AddressText, a.Admin3Name, a.Admin2Name,
+                    a.Admin1Name, a.PostalCode, a.CountryCode }).ToArrayAsync(ct);
             foreach (var group in registered.GroupBy(a => a.AccountId))
-                roadAddresses[group.Key] = Dhole.Crm.Application.RoadDocumentAddressResolver.Resolve(group.Select(a => (a.AddressType, a.AddressText)));
+                roadAddresses[group.Key] = Dhole.Crm.Application.RoadDocumentAddressResolver.Resolve(group.Select(a =>
+                    (a.AddressType, Dhole.Crm.Application.RoadDocumentAddressResolver.Compose(a.AddressText,
+                        a.Admin3Name, a.Admin2Name, a.Admin1Name, a.PostalCode, a.CountryCode))));
         }
         return Results.Ok(new {
             originPartyRole = partyRole,
