@@ -36,4 +36,12 @@ public sealed class RoadDocumentAddressResolverTests
         Assert.AreEqual("", RoadDocumentAddressResolver.Resolve([("OTHER", " "), ("OTHER", " ")]));
         Assert.AreEqual("", RoadDocumentAddressResolver.Resolve([("OTHER", "A"), ("OTHER", "B")]));
     }
+    [TestMethod]
+    public void Document_address_contains_the_registered_geographic_fields()
+    {
+        var address = RoadDocumentAddressResolver.Compose("Test street", "Pavas", "San José", "San José", "10109", "CR");
+        Assert.AreEqual("Test street, Pavas, San José, 10109, CR", address);
+        Assert.AreEqual(address, RoadDocumentAddressResolver.Resolve([("WORK", address)]));
+        Assert.AreEqual("Test street", RoadDocumentAddressResolver.Compose("Test street", null, null, null, null, null));
+    }
 }

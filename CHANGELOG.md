@@ -1,3 +1,7 @@
+## [2.3.6] - 2026-12-15
+
+- Include registered address geographic hierarchy, postal code and country in authorized CRM document-party projections without changing account selection or address preference.
+
 ## [2.3.5] - 2026-12-14
 
 - Resolve authorized operational party addresses from CRM for road documents, prefer unique BILLING then WORK, and preserve ambiguity.
