@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "2.3.6",
-  "ecosystemVersion": "7.8.8",
-  "releaseId": "DH-20261215-HBL-CARGO-788",
+  "version": "2.3.7",
+  "ecosystemVersion": "7.9.5",
+  "releaseId": "DH-20261215-PRODUCTION-RECOVERY-795",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261215-HBL-CARGO-788"
+  "businessReleaseId": "DH-20261215-PRODUCTION-RECOVERY-795"
 }
