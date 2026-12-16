@@ -1,3 +1,7 @@
+## [2.3.7] - 2026-12-15
+
+- Align component and native build metadata with coordinated Dhole 7.9.5 recovery; preserve existing application behavior and require CI/staging before production promotion.
+
 ## [2.3.6] - 2026-12-15
 
 - Include registered address geographic hierarchy, postal code and country in authorized CRM document-party projections without changing account selection or address preference.
