@@ -4,7 +4,7 @@
   "releaseId": "DH-20261120-CRM-INVITEE-SYNC-309",
   "releaseType": "PATCH",
   "ecosystemVersion": "1.103.22",
-  "branch": "release/DH-20261120-CRM-INVITEE-SYNC-309-master",
+  "branch": "release/DH-20261120-CRM-INVITEE-SYNC-309-develop",
   "targetBranches": [
     "develop",
     "master"

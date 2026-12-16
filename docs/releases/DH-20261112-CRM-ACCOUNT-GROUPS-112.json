@@ -5,8 +5,8 @@
   "releaseType": "MINOR",
   "ecosystemVersion": "1.41.0",
   "createdAt": "2026-11-12",
-  "sourceBranch": "feature/crm-account-groups-20261112-master",
-  "baseBranch": "master",
+  "sourceBranch": "feature/crm-account-groups-20261112-develop",
+  "baseBranch": "develop",
   "components": [
     {
       "repository": "CustomCodeCR/DholeCRMService",

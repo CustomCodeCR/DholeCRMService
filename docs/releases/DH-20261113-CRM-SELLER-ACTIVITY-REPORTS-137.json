@@ -7,7 +7,7 @@
   "component": "DholeCRMService",
   "version": "1.29.0",
   "previousVersion": "1.28.4",
-  "sourceBranch": "feature/crm-seller-activity-reports-137-master",
+  "sourceBranch": "feature/crm-seller-activity-reports-137-develop",
   "components": [
     {
       "repository": "CustomCodeCR/DholeCRMService",

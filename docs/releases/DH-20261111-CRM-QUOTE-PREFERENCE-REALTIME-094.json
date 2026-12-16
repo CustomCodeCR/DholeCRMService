@@ -4,7 +4,7 @@
   "ecosystem": "Dhole",
   "ecosystemVersion": "1.33.1",
   "releaseType": "PATCH",
-  "branch": "feature/account-quote-delivery-default-093-master",
+  "branch": "fix/account-quote-delivery-realtime-093-develop",
   "components": [
     {
       "repository": "CustomCodeCR/DholeCRMService",

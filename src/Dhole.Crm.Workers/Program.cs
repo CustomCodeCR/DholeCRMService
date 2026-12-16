@@ -27,7 +27,7 @@ builder.Services.AddCrmReminderRedis(builder.Configuration);
 builder.Services.AddHostedService<CrmFollowupSchedulerWorker>();
 builder.Services.AddHostedService<CrmReminderDispatcherWorker>();
 builder.Services.AddHostedService<CrmPricingInboxWorker>();
-// Durable publisher, inactive until coordinated realtime flags are on.
+// F2 candidate: remains dormant until BOTH release flags explicitly enabled.
 builder.Services.AddHostedService<CrmRealtimeOutboxWorker>();
 builder.Services.AddHostedService<CrmContractRenewalWorker>();
 builder.Services.AddHostedService<CrmCreditReviewWorker>();

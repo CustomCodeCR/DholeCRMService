@@ -42,7 +42,7 @@ public sealed class Account : CrmRecord
 }
 public sealed class Lead : CrmRecord
 {
-    // Track institutional representation separately from the accountable Auth user.
+    // Keep a real Auth owner for accountability and a separate institutional seller identity.
     public bool IsCastroFallasExecutive { get; set; }
     public string Name { get; set; } = "";
     public string? CompanyName { get; set; }
@@ -110,6 +110,22 @@ public sealed class LeadContact
     public bool IsOperationsContact { get; set; }
     public DateTime ActiveFrom { get; set; } = DateTime.UtcNow;
     public DateTime? ActiveTo { get; set; }
+}
+
+// Internal business divisions share the parent account's fiscal identity.
+public sealed class AccountDivision
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AccountId { get; set; }
+    public string Name { get; set; } = "";
+    public string NormalizedName { get; set; } = "";
+}
+
+public sealed class AccountDivisionContact
+{
+    public Guid AccountId { get; set; }
+    public Guid DivisionId { get; set; }
+    public Guid ContactId { get; set; }
 }
 
 public sealed class AccountContact

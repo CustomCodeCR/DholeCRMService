@@ -34,25 +34,25 @@ internal static class CommercialActivityEndpoints
 {
     public static RouteGroupBuilder MapCommercialActivities(this RouteGroupBuilder g)
     {
-        g.MapGet("/activities",List);
-        g.MapGet("/activities/bitacora",ListBitacora);
+        g.MapGet("/activities",List).RequireExactCrmScope("dhole.crm.activities.view");
+        g.MapGet("/activities/bitacora",ListBitacora).RequireExactCrmScope("dhole.crm.activities.view-bitacora");
         g.MapActivityReports();
-        g.MapGet("/activities/{id:guid}",Get);
+        g.MapGet("/activities/{id:guid}",Get).RequireExactCrmScope("dhole.crm.activities.view-detail");
         g.MapPost("/activities",Create);
-        g.MapPatch("/activities/{id:guid}",Patch);
-        g.MapPut("/activities/{id:guid}/details",ActivityDetailsEditing.Update);
-        g.MapPost("/activities/{id:guid}/complete",Complete);
-        g.MapPost("/activities/{id:guid}/reschedule",Reschedule);
-        g.MapPost("/activities/{id:guid}/cancel",Cancel);
+        g.MapPatch("/activities/{id:guid}",Patch).RequireExactCrmScope("dhole.crm.activities.edit");
+        g.MapPut("/activities/{id:guid}/details",ActivityDetailsEditing.Update).RequireExactCrmScope("dhole.crm.activities.edit-details");
+        g.MapPost("/activities/{id:guid}/complete",Complete).RequireExactCrmScope("dhole.crm.activities.complete");
+        g.MapPost("/activities/{id:guid}/reschedule",Reschedule).RequireExactCrmScope("dhole.crm.activities.reschedule");
+        g.MapPost("/activities/{id:guid}/cancel",Cancel).RequireExactCrmScope("dhole.crm.activities.cancel");
         g.MapPost("/activities/{id:guid}/archive",Archive);
 
-        g.MapGet("/activities/{id:guid}/notes",Notes);
-        g.MapPost("/activities/{id:guid}/notes",AddNote);
-        g.MapPost("/activities/{id:guid}/notes/{noteId:guid}/commitments",ScheduleExistingNote);
-        g.MapGet("/activities/{id:guid}/commitments",Commitments);
-        g.MapGet("/activities/{id:guid}/participants",Participants);
-        g.MapPost("/activities/{id:guid}/participants",AddParticipant);
-        g.MapDelete("/activities/{id:guid}/participants/{participantId:guid}",RemoveParticipant);
+        g.MapGet("/activities/{id:guid}/notes",Notes).RequireExactCrmScope("dhole.crm.activities.view-notes");
+        g.MapPost("/activities/{id:guid}/notes",AddNote).RequireExactCrmScope("dhole.crm.activities.create-note");
+        g.MapPost("/activities/{id:guid}/notes/{noteId:guid}/commitments",ScheduleExistingNote).RequireExactCrmScope("dhole.crm.activities.create-note-commitments");
+        g.MapGet("/activities/{id:guid}/commitments",Commitments).RequireExactCrmScope("dhole.crm.activities.view-commitments");
+        g.MapGet("/activities/{id:guid}/participants",Participants).RequireExactCrmScope("dhole.crm.activities.view-participants");
+        g.MapPost("/activities/{id:guid}/participants",AddParticipant).RequireExactCrmScope("dhole.crm.activities.add-participant");
+        g.MapDelete("/activities/{id:guid}/participants/{participantId:guid}",RemoveParticipant).RequireExactCrmScope("dhole.crm.activities.remove-participant");
         return g;
     }
     private static bool CanRead(HttpContext h)=>CrmDataEndpoints.HasRead(h,"activity") ||

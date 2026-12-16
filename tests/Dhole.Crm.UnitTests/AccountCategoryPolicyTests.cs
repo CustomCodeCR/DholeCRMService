@@ -15,6 +15,19 @@ public sealed class AccountCategoryPolicyTests
         Assert.AreEqual(expected, AccountCategoryPolicy.ResolveOnCreate(kind, submitted, false));
 
     [TestMethod]
+    [DataRow("Shipper", true)]
+    [DataRow(" shipper ", true)]
+    [DataRow("Shipper, Cliente", false)]
+    [DataRow("Consignee", false)]
+    [DataRow("", false)]
+    public void Only_shipper_can_be_unclassified(string relationships, bool expected)
+    {
+        Assert.AreEqual(expected, AccountCategoryPolicy.IsShipperOnly(relationships));
+        Assert.AreEqual(expected, AccountCategoryPolicy.ValidForRelationship("NVOCC", "", relationships));
+        Assert.IsTrue(AccountCategoryPolicy.ValidForRelationship("NVOCC", "A", relationships));
+    }
+
+    [TestMethod]
     public void Explicit_scope_allows_valid_category_assignment()
     {
         Assert.AreEqual("B", AccountCategoryPolicy.ResolveOnCreate("CUSTOMER", "B", true));

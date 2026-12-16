@@ -5,8 +5,8 @@
   "releaseType": "PATCH",
   "ecosystemVersion": "1.41.2",
   "createdAt": "2026-11-12",
-  "sourceBranch": "fix/crm-production-skipped-20261112-master",
-  "baseBranch": "master",
+  "sourceBranch": "fix/crm-production-skipped-20261112-develop",
+  "baseBranch": "develop",
   "components": [
     {
       "repository": "CustomCodeCR/DholeCRMService",

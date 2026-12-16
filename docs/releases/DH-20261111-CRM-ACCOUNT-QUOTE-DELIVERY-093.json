@@ -5,7 +5,7 @@
   "releaseType": "MINOR",
   "ecosystemVersion": "1.33.0",
   "createdAt": "2026-11-11",
-  "sourceBranch": "feature/account-quote-delivery-default-093-master",
+  "sourceBranch": "feature/account-quote-delivery-default-093-develop",
   "components": [
     {
       "component": "DholeCRMService",

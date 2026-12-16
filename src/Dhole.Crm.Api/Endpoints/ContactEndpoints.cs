@@ -80,6 +80,7 @@ internal static class ContactEndpoints
                select rel.ContactId).AnyAsync(ct);
     private static async Task<IResult> ListForAccount(Guid id, CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.view-by-account")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.read")) return CrmAccess.Denied();
         if (!await OwnsAccount(id, db, h, ct)) return CrmAccess.Denied();
         return Results.Ok(await (from link in db.AccountContacts.AsNoTracking()
@@ -92,8 +93,20 @@ internal static class ContactEndpoints
     // Safe account-scoped read model for operational cases (never leaks other accounts).
     private static async Task<IResult> ListOperationsContacts(Guid id, CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.view-operations")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.read")) return CrmAccess.Denied();
         if (!await OwnsAccount(id, db, h, ct)) return CrmAccess.Denied();
+        return await ProjectOperationsContactsAsync(id, db, ct);
+    }
+
+    internal static async Task<IResult> ProjectOperationsContactsAsync(Guid id, CrmDbContext db, CancellationToken ct, Guid? divisionId = null, bool includeDirectory = false)
+    {
+        if (divisionId.HasValue && !await db.Set<AccountDivision>().AnyAsync(x => x.AccountId == id && x.Id == divisionId, ct))
+            return Results.NotFound();
+        var divisions = await AccountDivisionEndpoints.Summaries(id, db, ct);
+        var memberships = await db.Set<AccountDivisionContact>().AsNoTracking()
+            .Where(x => x.AccountId == id).ToListAsync(ct);
+        var byContact = memberships.ToLookup(x => x.ContactId, x => x.DivisionId);
         var contacts = await (from link in db.AccountContacts.AsNoTracking()
             join contact in db.Contacts.AsNoTracking() on link.ContactId equals contact.Id
             where link.AccountId == id && link.ActiveTo == null &&
@@ -104,13 +117,20 @@ internal static class ContactEndpoints
                 contact.LastName, contact.JobTitle, contact.Email, contact.Phone,
                 contact.CountryId, link.IsPrimary, link.IsOperationsContact
             }).ToListAsync(ct);
-        return Results.Ok(contacts);
+        var projected = contacts.Where(x => !divisionId.HasValue ||
+                !byContact[x.id].Any() || byContact[x.id].Contains(divisionId.Value))
+            .Select(x => new { x.id, x.accountId, x.Name, x.FirstName, x.LastName, x.JobTitle, x.Email, x.Phone,
+                x.CountryId, x.IsPrimary, x.IsOperationsContact,
+                divisionIds = byContact[x.id].ToArray(),
+                divisions = divisions.Where(d => byContact[x.id].Contains(d.Id)).ToArray() }).ToArray();
+        return includeDirectory ? Results.Ok(new { divisions, contacts = projected }) : Results.Ok(projected);
     }
 
     private static async Task<IResult> PatchRoleFlags(
         Guid id, Guid contactId, ContactRoleFlagsRequest request,
         CrmDbContext db, HttpContext h, IConfiguration config, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.edit-role-flags")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.update")) return CrmAccess.Denied();
         if (!await OwnsAccount(id, db, h, ct)) return CrmAccess.Denied();
         var link = await db.AccountContacts.SingleOrDefaultAsync(x =>
@@ -123,6 +143,9 @@ internal static class ContactEndpoints
             link.IsOperationsContact == request.IsOperationsContact) return Results.Ok(link);
         link.IsPrimary = request.IsPrimary;
         link.IsOperationsContact = request.IsOperationsContact;
+        if (!link.IsOperationsContact)
+            db.RemoveRange(await db.Set<AccountDivisionContact>()
+                .Where(x => x.AccountId == id && x.ContactId == contactId).ToListAsync(ct));
         var account = await db.Accounts.SingleAsync(a => a.Id == id, ct);
         account.RowVersion++;
         account.UpdatedAt = DateTime.UtcNow;
@@ -172,6 +195,7 @@ internal static class ContactEndpoints
     private static async Task<IResult> ListLinkedAccounts(Guid id, CrmDbContext db,
         HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.view-linked-accounts")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.read")) return CrmAccess.Denied();
         var linked = await (from link in db.AccountContacts.AsNoTracking()
             join account in CrmAccess.VisibleAccounts(db,h).AsNoTracking() on link.AccountId equals account.Id
@@ -188,6 +212,7 @@ internal static class ContactEndpoints
 
     private static async Task<IResult> Get(Guid id, CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.view-detail")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.read")) return CrmAccess.Denied();
         if (!await CanSeeContact(id, db, h, ct)) return CrmAccess.Denied();
         var result = await db.Contacts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
@@ -223,6 +248,7 @@ internal static class ContactEndpoints
     private static async Task<IResult> Link(Guid id, Guid contactId, ContactRelationRequest r,
         CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.link-account")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.update")) return CrmAccess.Denied();
         if (!await OwnsAccount(id, db, h, ct) || !await CanSeeContact(contactId, db, h, ct))
             return CrmAccess.Denied();
@@ -292,6 +318,7 @@ internal static class ContactEndpoints
     }
     private static async Task<IResult> GetPreferences(Guid id, CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.view-preferences")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.read")) return CrmAccess.Denied();
         if (!await CanSeeContact(id, db, h, ct)) return CrmAccess.Denied();
         return Results.Ok(await db.ContactPreferences.AsNoTracking().FirstOrDefaultAsync(x => x.ContactId == id, ct));
@@ -299,6 +326,7 @@ internal static class ContactEndpoints
     private static async Task<IResult> PutPreferences(Guid id, ContactPreferenceRequest r,
         CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.edit-preferences")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.update")) return CrmAccess.Denied();
         if (!await CanSeeContact(id, db, h, ct)) return CrmAccess.Denied();
         if (r.PreferredDaysMask is < 0 or > 127 || r.FrequencyDays <= 0 ||
@@ -334,6 +362,7 @@ internal static class ContactEndpoints
     }
     private static async Task<IResult> ListConsents(Guid id, CrmDbContext db, HttpContext h, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.contacts.view-consents")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(h, "crm.contact.read")) return CrmAccess.Denied();
         if (!await CanSeeContact(id, db, h, ct)) return CrmAccess.Denied();
         return Results.Ok(await db.MarketingConsents.AsNoTracking().Where(x => x.ContactId == id)

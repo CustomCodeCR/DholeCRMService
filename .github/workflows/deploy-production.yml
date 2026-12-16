@@ -161,7 +161,9 @@ jobs:
           done
           rm -rf image-bundle
       - name: Ensure dedicated CRM database on existing PostgreSQL
-        run: bash scripts/ensure-crm-database.sh
+        run: |
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
+          bash scripts/ensure-crm-database.sh
       - name: Apply versioned EF Core CRM schema migrations
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

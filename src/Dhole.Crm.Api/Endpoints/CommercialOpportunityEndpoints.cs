@@ -56,6 +56,7 @@ internal static class CommercialOpportunityEndpoints
     }
     private static async Task<IResult> Get(Guid id,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.view-detail")) return CrmAccess.Denied();
         if(!CommercialAccess.OpportunityCanRead(h))return CrmAccess.Denied();
         var o=await db.Opportunities.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id && x.ArchivedAt==null,ct);
         if(o is null)return Results.NotFound();
@@ -125,6 +126,7 @@ internal static class CommercialOpportunityEndpoints
     }
     private static async Task<IResult> MoveStage(Guid id,OpportunityMoveRequest r,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.move-stage")) return CrmAccess.Denied();
         if(!CrmAccess.Scope(h,"crm.opportunity.update"))return CrmAccess.Denied();
         var o=await db.Opportunities.FindAsync([id],ct);
         if(o is null||o.ArchivedAt!=null)return Results.NotFound();
@@ -217,18 +219,21 @@ internal static class CommercialOpportunityEndpoints
     }
     private static async Task<IResult> StageHistory(Guid id,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.view-stage-history")) return CrmAccess.Denied();
         if(!CommercialAccess.OpportunityCanRead(h)||!await Allowed(id,db,h,ct))return CrmAccess.Denied();
         return Results.Ok(await db.OpportunityStageHistories.AsNoTracking().Where(x=>x.OpportunityId==id)
             .OrderBy(x=>x.ChangedAt).ToListAsync(ct));
     }
     private static async Task<IResult> Contacts(Guid id,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.view-contacts")) return CrmAccess.Denied();
         if(!CommercialAccess.OpportunityCanRead(h)||!CrmAccess.Scope(h,"crm.contact.read")||
             !await Allowed(id,db,h,ct))return CrmAccess.Denied();
         return Results.Ok(await db.OpportunityContacts.AsNoTracking().Where(x=>x.OpportunityId==id).ToListAsync(ct));
     }
     private static async Task<IResult> AddContact(Guid id,OpportunityContactRequest r,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.add-contact")) return CrmAccess.Denied();
         if(!CrmAccess.Scope(h,"crm.opportunity.update")||!CrmAccess.Scope(h,"crm.contact.read"))
             return CrmAccess.Denied();
         var o=await db.Opportunities.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id&&x.ArchivedAt==null,ct);
@@ -247,12 +252,14 @@ internal static class CommercialOpportunityEndpoints
     }
     private static async Task<IResult> Negotiations(Guid id,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.view-negotiations")) return CrmAccess.Denied();
         if(!CommercialAccess.OpportunityCanRead(h)||!await Allowed(id,db,h,ct))return CrmAccess.Denied();
         return Results.Ok(await db.OpportunityNegotiations.AsNoTracking().Where(x=>x.OpportunityId==id)
             .OrderByDescending(x=>x.CreatedAt).ToListAsync(ct));
     }
     private static async Task<IResult> AddNegotiation(Guid id,NegotiationCreateRequest r,CrmDbContext db,HttpContext h,CancellationToken ct)
     {
+        if (!CrmAccess.Scope(h, "dhole.crm.opportunities.create-negotiation")) return CrmAccess.Denied();
         if(!CrmAccess.Scope(h,"crm.opportunity.update"))return CrmAccess.Denied();
         var o=await db.Opportunities.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id&&x.ArchivedAt==null,ct);
         if(o is null)return Results.NotFound();

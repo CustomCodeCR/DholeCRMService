@@ -48,7 +48,7 @@ public sealed class CrmLeadLocationGeographyIntegrationTests
         public Task<AuthUserReference?> GetActiveAsync(Guid id, CancellationToken ct)
         {
             string[]? scopes =
-                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update"] :
+                id == owner ? ["crm.account.update", "crm.account.read", "crm.account.create", "crm.account.archive", "crm.account.assign", "crm.lead.read", "crm.lead.update", "dhole.crm.lead-addresses.view", "dhole.crm.lead-addresses.create", "dhole.crm.lead-addresses.edit"] :
                 id == reader ? ["crm.account.read-all", "crm.lead.read-all"] :
                 id == forbidden ? ["crm.account.read"] : null;
             return Task.FromResult(scopes is null

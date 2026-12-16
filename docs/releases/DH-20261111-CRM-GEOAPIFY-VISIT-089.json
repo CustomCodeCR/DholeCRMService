@@ -26,5 +26,5 @@
     "staging": "pending"
   },
   "productionDeploymentAuthorized": false,
-  "releaseBranch": "feature/crm-geoapify-visits-20261111-master"
+  "releaseBranch": "feature/crm-geoapify-visits-20261111-develop"
 }

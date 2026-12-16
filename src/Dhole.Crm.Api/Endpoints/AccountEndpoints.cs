@@ -29,8 +29,11 @@ internal static class AccountEndpoints
     public static RouteGroupBuilder MapAccounts(this RouteGroupBuilder group)
     {
         group.MapGet("/accounts", List);
+        // Same effective scope as the real account list. No customer fields are returned.
+        group.MapGet("/accounts/realtime-access", (HttpContext http) =>
+            CrmDataEndpoints.HasRead(http, "account") ? Results.Ok() : CrmAccess.Denied());
         group.MapGet("/accounts/filter-options", AccountFilterOptions);
-        // Authorized batch labels for Operations IDTRA listings.
+        // Case lists resolve account labels in one authorized SQL query.
         group.MapGet("/accounts/labels", AccountLabels);
         group.MapGet("/accounts/{id:guid}", Get);
         group.MapGet("/accounts/{id:guid}/change-history", ChangeHistory);
@@ -65,6 +68,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> AccountLabels(
         string? ids, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-labels")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var tokens = ids?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
         if (tokens.Length is < 1 or > 100 || ids is { Length: > 3700 } ||
@@ -85,6 +89,7 @@ internal static class AccountEndpoints
         CrmDbContext db, HttpContext http, IAuthReferenceService auth,
         IMemoryCache cache, ILoggerFactory loggerFactory, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-filter-options")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var assigned = await CrmAccess.VisibleAccounts(db, http).AsNoTracking()
             .Select(x => new { x.ExecutiveUserId, x.IsCastroFallasExecutive })
@@ -253,6 +258,7 @@ internal static class AccountEndpoints
     }
     private static async Task<IResult> Get(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-detail")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
         if (account is null) return Results.NotFound();
@@ -266,6 +272,7 @@ internal static class AccountEndpoints
         string? ids, CrmDbContext db, HttpContext http, IAuthReferenceService auth,
         IMemoryCache cache, ILoggerFactory loggerFactory, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-assigned-executives")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var parts = (ids ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length is < 1 or > 100 || parts.Any(x => !Guid.TryParse(x, out _)))
@@ -331,6 +338,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> GetQuoteDeliveryPreference(
         Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-quote-delivery-preference")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.read") &&
             !CrmAccess.Scope(http, "crm.account.read-all"))
             return CrmAccess.Denied();
@@ -358,6 +366,7 @@ internal static class AccountEndpoints
         Guid id, UpdateQuoteDeliveryPreferenceRequest request,
         CrmDbContext db, HttpContext http, IConfiguration configuration, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.edit-quote-delivery-preference")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.update"))
             return CrmAccess.Denied();
         if (request.DeliveryTarget is not ("seller" or "client"))
@@ -428,6 +437,7 @@ internal static class AccountEndpoints
     private static async Task<IResult> AssignedExecutive(Guid id, CrmDbContext db,
         HttpContext http, IAuthReferenceService auth, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-assigned-executive")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
@@ -454,19 +464,21 @@ internal static class AccountEndpoints
         }
     }
     private static async Task<IResult> Create(CreateAccountRequest request, CrmDbContext db,
-        HttpContext http, IAuthReferenceService auth, IConfigReferenceService config, IMemoryCache cache, CancellationToken ct)
+        HttpContext http, IAuthReferenceService auth, IConfigReferenceService config, IMemoryCache cache, IConfiguration flags, CancellationToken ct)
     {
         if (!CrmAccess.Scope(http, "crm.account.create")) return CrmAccess.Denied();
         var id = CrmAccess.UserId(http);
-        var categoryCode = CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode);
-        if (request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
+        var shipperOnly = AccountCategoryPolicy.IsShipperOnly(request.RelationshipTypeCode);
+        var categoryCode = shipperOnly ? "" : CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode);
+        var institutional = !shipperOnly && request.AssignToCastroFallas;
+        if (!shipperOnly && request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
             return CrmDataEndpoints.Bad("Select either Castro Fallas or an Auth executive");
-        var executiveId = request.AssignToCastroFallas ? id : request.ExecutiveUserId ?? id;
-        if ((executiveId != id || request.AssignToCastroFallas) && !CrmAccess.Scope(http, "crm.account.assign"))
+        var executiveId = shipperOnly ? Guid.Empty : institutional ? id : request.ExecutiveUserId ?? id;
+        if (!shipperOnly && (executiveId != id || institutional) && !CrmAccess.Scope(http, "crm.account.assign"))
             return CrmAccess.Denied();
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
-            !CrmDataEndpoints.CategoryValid(request.CategoryType, categoryCode) ||
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, categoryCode, request.RelationshipTypeCode) ||
             request.CustomerTypeCode is not ("cash" or "credit"))
             return CrmDataEndpoints.Bad("Invalid account identity/category/customer type");
         if (!ValidRelationships(request.RelationshipTypeCode))
@@ -515,7 +527,7 @@ internal static class AccountEndpoints
                 (!string.IsNullOrWhiteSpace(item.Admin1Code) && string.IsNullOrWhiteSpace(item.CountryCode)))
                 return CrmDataEndpoints.Bad("Invalid optional account address");
         }
-        if (await auth.GetActiveAsync(executiveId, ct) is null) return CrmDataEndpoints.Bad("Inactive or invalid executive");
+        if (!shipperOnly && await auth.GetActiveAsync(executiveId, ct) is null) return CrmDataEndpoints.Bad("Inactive or invalid executive");
         if (tax is not null && await db.Accounts.AnyAsync(x => x.CountryId == request.CountryId &&
              x.TaxIdTypeCode == request.TaxIdTypeCode && x.NormalizedTaxId == tax && x.ArchivedAt == null, ct))
             return CrmDataEndpoints.Conflict("Account with the same fiscal identity already exists");
@@ -535,7 +547,7 @@ internal static class AccountEndpoints
         var account = new Account
         {
             CreatedByUserId = id, ExecutiveUserId = executiveId,
-            IsCastroFallasExecutive = request.AssignToCastroFallas,
+            IsCastroFallasExecutive = institutional,
             DisplayName = request.DisplayName.Trim(),
             LegalName = request.LegalName.Trim(), CountryId = request.CountryId,
             TaxIdTypeCode = request.TaxIdTypeCode?.Trim(), TaxId = request.TaxId?.Trim(),
@@ -595,25 +607,30 @@ internal static class AccountEndpoints
                 });
             }
         }
-        db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
-            ExecutiveUserId = executiveId, IsCastroFallasExecutive = request.AssignToCastroFallas,
-            AssignedBy = id, CreatedByUserId = id });
+        if (!shipperOnly)
+            db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
+                ExecutiveUserId = executiveId, IsCastroFallasExecutive = institutional,
+                AssignedBy = id, CreatedByUserId = id });
         try
         {
-            await db.SaveChangesAsync(ct);
-            return Results.Created("/api/crm/accounts/" + account.Id, account);
+            var committed = await CrmDataEndpoints.CommitAccount(db, account, http,
+                flags, "crm.account.created.v1", ct);
+            return committed is Microsoft.AspNetCore.Http.HttpResults.Ok
+                ? Results.Created("/api/crm/accounts/" + account.Id, account)
+                : committed;
         }
         catch (DbUpdateException) { return CrmDataEndpoints.Conflict("Account fiscal identity or assignment conflict"); }
     }
 
     private static async Task<IResult> Patch(Guid id, PatchAccountRequest request, CrmDbContext db,
-        HttpContext http, IConfigReferenceService config, CancellationToken ct)
+        HttpContext http, IConfigReferenceService config, IConfiguration flags, CancellationToken ct)
     {
         if (!CrmAccess.Scope(http, "crm.account.update")) return CrmAccess.Denied();
         var account = await db.Accounts.FindAsync([id], ct);
         if (account is null || account.ArchivedAt is not null) return Results.NotFound();
         if (!await CrmAccess.CanSeeAccount(db, http, account.Id, ct)) return CrmAccess.Denied();
         if (account.RowVersion != request.ExpectedVersion) return CrmDataEndpoints.Conflict("Stale row version");
+        // Editing a client is not authority to reclassify it, even via a forged PATCH.
         if (!AccountCategoryPolicy.CanUpdate(account.CategoryType, account.CategoryCode,
                 request.CategoryType, request.CategoryCode,
                 CrmAccess.Scope(http, CrmDataEndpoints.AccountCategoryManageScope)))
@@ -621,7 +638,7 @@ internal static class AccountEndpoints
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
             request.CustomerTypeCode is not ("cash" or "credit") ||
-            !CrmDataEndpoints.CategoryValid(request.CategoryType, request.CategoryCode))
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, request.CategoryCode, request.RelationshipTypeCode))
             return CrmDataEndpoints.Bad("Invalid account update");
         if (request.UpdateFiscalIdentity)
         {
@@ -673,12 +690,38 @@ internal static class AccountEndpoints
         account.RowVersion++;
         account.UpdatedAt = DateTime.UtcNow;
         account.UpdatedByUserId = CrmAccess.UserId(http);
+        if (CrmAccountRealtimeCommit.IsEnabled(flags))
+        {
+            // F5 candidate: emit only after the real PATCH is committed, atomically
+            // with its audit history. No user data is sent to SignalR.
+            try
+            {
+                await CrmAccountRealtimeCommit.PersistUpdatedAccountAsync(
+                    db, account, http.TraceIdentifier, ct);
+                return Results.Ok(account);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return CrmDataEndpoints.Conflict("Record modified concurrently");
+            }
+            catch (DbUpdateException)
+            {
+                return CrmDataEndpoints.Conflict("Conflicting or invalid CRM record");
+            }
+            catch (Npgsql.NpgsqlException)
+            {
+                // Fail the write rather than silently commit without an Outbox row.
+                return Results.Problem(statusCode: 503, title: "CRM realtime persistence unavailable");
+            }
+        }
+        // Existing REST behavior is identical while the batch is not approved.
         var committed = await CrmDataEndpoints.Commit(db, ct);
         return committed is Microsoft.AspNetCore.Http.HttpResults.Ok ? Results.Ok(account) : committed;
     }
     private static async Task<IResult> SetLogo(Guid id, SetAccountLogoRequest request, CrmDbContext db,
-        HttpContext http, CancellationToken ct)
+        HttpContext http, IConfiguration flags, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.edit-logo")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.update")) return CrmAccess.Denied();
         var account = await db.Accounts.FindAsync([id], ct);
         if (account is null || account.ArchivedAt is not null) return Results.NotFound();
@@ -690,12 +733,13 @@ internal static class AccountEndpoints
         account.RowVersion++;
         account.UpdatedAt = DateTime.UtcNow;
         account.UpdatedByUserId = CrmAccess.UserId(http);
-        var committed = await CrmDataEndpoints.Commit(db, ct);
+        var committed = await CrmDataEndpoints.CommitAccount(db, account, http,
+            flags, "crm.account.logo.updated.v1", ct);
         return committed is Microsoft.AspNetCore.Http.HttpResults.Ok ? Results.Ok(account) : committed;
     }
 
     private static async Task<IResult> Archive(Guid id, ArchiveAccountRequest request, CrmDbContext db,
-        HttpContext http, CancellationToken ct)
+        HttpContext http, IConfiguration flags, CancellationToken ct)
     {
         if (!CrmAccess.Scope(http, "crm.account.archive")) return CrmAccess.Denied();
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 1000)
@@ -711,11 +755,12 @@ internal static class AccountEndpoints
         account.UpdatedAt = DateTime.UtcNow;
         account.UpdatedByUserId = CrmAccess.UserId(http);
         account.RowVersion++;
-        var committed = await CrmDataEndpoints.Commit(db, ct);
+        var committed = await CrmDataEndpoints.CommitAccount(db, account, http,
+            flags, "crm.account.archived.v1", ct);
         return committed is Microsoft.AspNetCore.Http.HttpResults.Ok ? Results.Ok(account) : committed;
     }
     private static async Task<IResult> Assign(Guid id, AssignAccountRequest request, CrmDbContext db,
-        HttpContext http, IAuthReferenceService auth, CancellationToken ct)
+        HttpContext http, IAuthReferenceService auth, IConfiguration flags, CancellationToken ct)
     {
         if (!CrmAccess.Scope(http, "crm.account.assign")) return CrmAccess.Denied();
         var account = await db.Accounts.FindAsync([id], ct);
@@ -747,13 +792,15 @@ internal static class AccountEndpoints
             ExecutiveUserId = executiveId, IsCastroFallasExecutive = request.AssignToCastroFallas,
             AssignedBy = CrmAccess.UserId(http), CreatedByUserId = CrmAccess.UserId(http),
             EffectiveFrom = when, Reason = request.Reason });
-        var committed = await CrmDataEndpoints.Commit(db, ct);
+        var committed = await CrmDataEndpoints.CommitAccount(db, account, http,
+            flags, "crm.account.assigned.v1", ct);
         return committed is Microsoft.AspNetCore.Http.HttpResults.Ok ? Results.Ok(account) : committed;
     }
     private static async Task<IResult> ChangeHistory(Guid id, CrmDbContext db,
         HttpContext http, IAuthReferenceService auth, IMemoryCache cache,
         int? page, int? pageSize, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-change-history")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         if (!await CrmAccess.CanSeeAccount(db, http, id, ct)) return Results.NotFound();
 
@@ -809,6 +856,7 @@ internal static class AccountEndpoints
 
     private static async Task<IResult> Assignments(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-assignments")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (account is null) return Results.NotFound();
@@ -818,6 +866,7 @@ internal static class AccountEndpoints
     }
     private static async Task<IResult> Activities(Guid id, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-business-activities")) return CrmAccess.Denied();
         if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (account is null) return Results.NotFound();
@@ -826,10 +875,11 @@ internal static class AccountEndpoints
             .OrderBy(x => x.ActivityCode).ToListAsync(ct));
     }
     private static async Task<IResult> AddActivity(Guid id, AddBusinessActivityRequest request, CrmDbContext db,
-        HttpContext http, CancellationToken ct)
+        HttpContext http, IConfiguration flags, CancellationToken ct)
     {
+        if (!CrmAccess.Scope(http, "dhole.crm.accounts.create-business-activity")) return CrmAccess.Denied();
         if (!CrmAccess.Scope(http, "crm.account.update")) return CrmAccess.Denied();
-        var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
+        var account = await db.Accounts.FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct);
         if (account is null) return Results.NotFound();
         if (!await CrmAccess.CanSeeAccount(db, http, account.Id, ct)) return CrmAccess.Denied();
         if (string.IsNullOrWhiteSpace(request.ActivityCode) || request.ActivityCode.Length > 64)
@@ -838,7 +888,16 @@ internal static class AccountEndpoints
             ActivityCode = request.ActivityCode.Trim(), ActivityDescription = request.Description,
             Source = request.Source, CreatedByUserId = CrmAccess.UserId(http) };
         db.AccountBusinessActivities.Add(item);
-        var committed = await CrmDataEndpoints.Commit(db, ct);
+        if (CrmAccountRealtimeCommit.IsEnabled(flags))
+        {
+            // A related account change must advance its resource version for
+            // Vue's monotonic event ordering and authorized REST refresh.
+            account.RowVersion++;
+            account.UpdatedAt = DateTime.UtcNow;
+            account.UpdatedByUserId = CrmAccess.UserId(http);
+        }
+        var committed = await CrmDataEndpoints.CommitAccount(db, account, http,
+            flags, "crm.account.activity.added.v1", ct);
         return committed is Microsoft.AspNetCore.Http.HttpResults.Ok ?
             Results.Created("/api/crm/accounts/" + id + "/business-activities", item) : committed;
     }

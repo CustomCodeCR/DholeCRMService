@@ -21,9 +21,9 @@
     }
   ],
   "changes": [
-    "Show bitácora type filters without opening modal",
-    "Protect prospect ACL in global/assigned commercial-log reads",
-    "Preserve unscheduled drafts and REST SignalR outbox"
+    "Show Bitácora type filters on first render without opening modal",
+    "Protect prospect ACL in global and assigned commercial-log reads",
+    "Separate log drafts from scheduled reminders; preserve REST SignalR outbox"
   ],
   "validation": {
     "ci": "pending",

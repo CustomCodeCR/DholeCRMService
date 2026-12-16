@@ -14,10 +14,10 @@ internal static class LeadContactEndpoints
 {
     public static RouteGroupBuilder MapLeadContacts(this RouteGroupBuilder group)
     {
-        group.MapGet("/leads/{id:guid}/contacts", List);
-        group.MapPost("/leads/{id:guid}/contacts", Create);
-        group.MapPatch("/leads/{id:guid}/contacts/{contactId:guid}", Patch);
-        group.MapDelete("/leads/{id:guid}/contacts/{contactId:guid}", Remove);
+        group.MapGet("/leads/{id:guid}/contacts", List).RequireExactCrmScope("dhole.crm.lead-contacts.view");
+        group.MapPost("/leads/{id:guid}/contacts", Create).RequireExactCrmScope("dhole.crm.lead-contacts.create");
+        group.MapPatch("/leads/{id:guid}/contacts/{contactId:guid}", Patch).RequireExactCrmScope("dhole.crm.lead-contacts.edit");
+        group.MapDelete("/leads/{id:guid}/contacts/{contactId:guid}", Remove).RequireExactCrmScope("dhole.crm.lead-contacts.delete");
         return group;
     }
 

@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "1.49.1",
-  "ecosystemVersion": "3.33.1",
-  "releaseId": "DH-20261210-CRM-LEAD-LOCATION-3331",
-  "releaseStatus": "master-candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261210-CRM-LEAD-LOCATION-3331"
+  "version": "2.3.6",
+  "ecosystemVersion": "7.8.8",
+  "releaseId": "DH-20261215-HBL-CARGO-788",
+  "releaseStatus": "candidate-ci-staging-pending",
+  "businessReleaseId": "DH-20261215-HBL-CARGO-788"
 }

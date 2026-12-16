@@ -19,7 +19,7 @@
     }
   ],
   "summary": "Allow TIERED_SALE in CRM PostgreSQL constraint and protect partial bulk edits",
-  "branch": "release/DH-20261119-CRM-TIERED-CHECK-293-master",
+  "branch": "fix/DH-20261119-CRM-TIERED-CHECK-293-develop",
   "checks": {
     "ci": "pending",
     "staging": "pending",

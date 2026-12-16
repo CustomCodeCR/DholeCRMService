@@ -12,7 +12,7 @@ internal static class CrmActivityReportEndpoints
 
     public static RouteGroupBuilder MapActivityReports(this RouteGroupBuilder g)
     {
-        g.MapGet("/activities/report", Report);
+        g.MapGet("/activities/report", Report).RequireExactCrmScope("dhole.crm.activities.view-report");
         return g;
     }
 
@@ -40,7 +40,7 @@ internal static class CrmActivityReportEndpoints
         string? status, CancellationToken ct)
     {
         var actor = CrmAccess.UserId(h);
-        var global = CrmAccess.CanManageAgendaAcrossUsers(h);
+        var global = CrmAccess.CanManageAgendaAcrossUsers(h) || CrmAccess.IsCalendarAdministrator(h);
         var readActivity = CrmDataEndpoints.HasRead(h, "activity") || global;
         var readLog = CrmAccess.Scope(h, "crm.bitacora.read") ||
             CrmAccess.Scope(h, "crm.bitacora.read-all") || readActivity;
@@ -64,10 +64,10 @@ internal static class CrmActivityReportEndpoints
             end <= start || end - start > TimeSpan.FromDays(366))
             return Results.BadRequest(new { message = "Seleccione un rango UTC de 1 a 366 días" });
 
-        var visibleAccounts = CrmAccess.VisibleAccounts(db, h).Select(a => a.Id);
+        var visibleAccounts = CrmAccess.CalendarVisibleAccounts(db, h).Select(a => a.Id);
         var visibleLeads = db.Leads.AsNoTracking()
             .Where(l => l.ArchivedAt == null &&
-                (CrmAccess.Scope(h, "crm.lead.read-all") || l.ExecutiveUserId == actor))
+                (CrmAccess.Scope(h, "crm.lead.read-all") || CrmAccess.IsCalendarAdministrator(h) || l.ExecutiveUserId == actor))
             .Select(l => l.Id);
         var rows = new List<Entry>();
 

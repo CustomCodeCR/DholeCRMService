@@ -12,18 +12,20 @@
     },
     {
       "repository": "CustomCodeCR/DholeWeb",
-      "previous": "1.32.4",
+      "previous": "1.33.0",
       "next": "1.34.0"
     }
   ],
   "changes": [
-    "Ubicaciones de prospectos con controles de acceso y realtime",
-    "Búsqueda Geoapify con fallback y lugares CRM"
+    "Ubicaciones de prospectos con validación, permisos CRM y outbox existente",
+    "Recuperación de direcciones de cuentas y prospectos para seleccionar visitas",
+    "Geoapify: búsqueda directa, autocompletado, ubicación manual y mensajes de error"
   ],
-  "releaseBranch": "feature/crm-visit-registered-locations-search-20261111-master",
+  "releaseBranch": "feature/crm-visit-registered-locations-search-20261111-develop",
   "validation": {
     "CI": "pending",
-    "staging": "pending"
+    "staging": "pending",
+    "rollback": "No eliminar la tabla de ubicaciones"
   },
   "productionDeploymentAuthorized": false
 }

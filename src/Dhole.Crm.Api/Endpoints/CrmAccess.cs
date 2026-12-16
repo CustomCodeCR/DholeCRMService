@@ -53,6 +53,7 @@ internal static class CrmAccess
             return db.Accounts.Where(a => a.ArchivedAt == null);
         return db.Accounts.Where(a => a.ArchivedAt == null &&
             ((!a.IsCastroFallasExecutive && a.ExecutiveUserId == actor) ||
+             (!a.IsCastroFallasExecutive && a.ExecutiveUserId == Guid.Empty && a.CategoryCode == "" && a.CreatedByUserId == actor) ||
              (a.IsCastroFallasExecutive && db.CastroFallasViewerGrants.Any(v =>
                  v.UserId == actor && v.RevokedAt == null))));
     }
@@ -63,6 +64,12 @@ internal static class CrmAccess
     public static bool LeadAccess(HttpContext http, Guid assignedUserId) =>
         assignedUserId == UserId(http) || Scope(http, "crm.lead.read-all");
     public static IResult Denied() => Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "CRM scope or record access denied");
+
+    // The enclosing group resolves live Auth permissions before this route filter.
+    public static RouteHandlerBuilder RequireExactCrmScope(this RouteHandlerBuilder route, string scope) =>
+        route.AddEndpointFilter((context, next) => Scope(context.HttpContext, scope)
+            ? next(context)
+            : ValueTask.FromResult<object?>(Denied()));
 
     public static async ValueTask<object?> Verify(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
