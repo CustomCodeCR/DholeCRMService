@@ -19,8 +19,11 @@ public sealed class OperationsAcceptanceProjectionTests
     private sealed class ExecutiveDirectory(Guid executive) : IAuthReferenceService
     {
         public bool Active { get; set; } = true;
+        public Guid Reader { get; set; }
+        public string[] ReaderScopes { get; set; } = [];
         public Task<AuthUserReference?> GetActiveAsync(Guid userId, CancellationToken ct) =>
-            Task.FromResult<AuthUserReference?>(userId == executive && Active ? new(userId, true, [], DisplayName: "Executive") : null);
+            Task.FromResult<AuthUserReference?>(userId == executive && Active ? new(userId, true, [], DisplayName: "Executive") :
+                userId == Reader && Reader != Guid.Empty ? new(userId, true, ReaderScopes, DisplayName: "Service reader") : null);
     }
 
     [TestMethod]
@@ -74,5 +77,17 @@ public sealed class OperationsAcceptanceProjectionTests
         app.Configuration["OperationsIntegration:Acceptance:Scopes:0"] = "crm.account.read-all";
         using var humanScope = await Query("test-projection-key");
         Assert.AreEqual(HttpStatusCode.Forbidden, humanScope.StatusCode);
+        directory.Active = true;
+        app.Configuration["OperationsIntegration:Acceptance:Key"] = "";
+        using var noReader = await Query("test-shared-key");
+        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, noReader.StatusCode);
+        directory.Reader = Guid.NewGuid();
+        app.Configuration["OperationsIntegration:ReaderUserId"] = directory.Reader.ToString("D");
+        directory.ReaderScopes = ["crm.account.read-all"];
+        using var broadReader = await Query("test-shared-key");
+        Assert.AreEqual(HttpStatusCode.Forbidden, broadReader.StatusCode);
+        directory.ReaderScopes = [CrmOperationsIntegrationAccessPolicy.ReaderScope];
+        using var scopedReader = await Query("test-shared-key");
+        Assert.AreEqual(HttpStatusCode.OK, scopedReader.StatusCode);
     }
 }

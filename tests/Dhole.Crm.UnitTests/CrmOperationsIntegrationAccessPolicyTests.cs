@@ -34,4 +34,14 @@ public sealed class CrmOperationsIntegrationAccessPolicyTests
         Assert.IsTrue(CrmOperationsIntegrationAccessPolicy.IsAuthorized(
             true, ["operations.case.create", "CRM.ACCOUNT.READ-ALL"]));
     }
+    [TestMethod]
+    public void DedicatedAcceptanceScopeCannotBeUsedByArbitraryActors()
+    {
+        var scope = CrmOperationsIntegrationAccessPolicy.ReaderScope;
+        Assert.IsTrue(CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(true, [scope], true));
+        Assert.IsFalse(CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(true, [scope], false));
+        Assert.IsFalse(CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(false, [scope], true));
+        Assert.IsFalse(CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(true, ["crm.account.read"], true));
+        Assert.IsTrue(CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(true, ["crm.account.read-all"], false));
+    }
 }
