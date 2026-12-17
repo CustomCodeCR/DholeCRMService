@@ -1,3 +1,8 @@
+## [2.3.9] - 2026-12-17
+
+- Require dedicated scoped acceptance credential or explicitly configured active service reader; remove acceptance actor fallback.
+- Candidate only: fresh CI, authenticated staging and production recovery evidence pending.
+
 ## [2.3.8] - 2026-12-17
 
 - Permit the dedicated active Operations acceptance reader to use a narrow internal scope while preserving key validation, fallback actor restrictions and exact account identity; audit reader authorization.
