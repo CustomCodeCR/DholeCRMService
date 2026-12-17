@@ -1,0 +1,78 @@
+using System.Net;
+using System.Text.Json;
+using Dhole.Crm.Api.Endpoints;
+using Dhole.Crm.Domain;
+using Dhole.Crm.Infrastructure.Persistence;
+using Dhole.Crm.Infrastructure.References;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Dhole.Crm.IntegrationTests;
+
+[TestClass]
+public sealed class OperationsAcceptanceProjectionTests
+{
+    private sealed class ExecutiveDirectory(Guid executive) : IAuthReferenceService
+    {
+        public bool Active { get; set; } = true;
+        public Task<AuthUserReference?> GetActiveAsync(Guid userId, CancellationToken ct) =>
+            Task.FromResult<AuthUserReference?>(userId == executive && Active ? new(userId, true, [], DisplayName: "Executive") : null);
+    }
+
+    [TestMethod]
+    public async Task ScopedTechnicalCallerProjectsExecutiveWithoutSellerPrivileges()
+    {
+        var connection = Environment.GetEnvironmentVariable("CRM_TEST_POSTGRES")
+            ?? throw new InvalidOperationException("CRM_TEST_POSTGRES must be configured");
+        var seller = Guid.NewGuid();
+        var executive = Guid.NewGuid();
+        var account = new Account { DisplayName = "Acceptance " + Guid.NewGuid(), LegalName = "Acceptance test", ExecutiveUserId = executive, CreatedByUserId = seller };
+        await using (var db = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(connection).Options))
+        {
+            await db.Database.MigrateAsync();
+            db.Accounts.Add(account);
+            await db.SaveChangesAsync();
+        }
+        var directory = new ExecutiveDirectory(executive);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?> {
+            ["Auth:Client:InternalServiceKey"] = "test-shared-key",
+            ["OperationsIntegration:Acceptance:Key"] = "test-projection-key",
+            ["OperationsIntegration:Acceptance:Scopes:0"] = CrmOperationsIntegrationAccessPolicy.AcceptanceProjectionScope
+        });
+        builder.Services.AddDbContext<CrmDbContext>(options => options.UseNpgsql(connection));
+        builder.Services.AddSingleton<IAuthReferenceService>(directory);
+        await using var app = builder.Build();
+        app.MapOperationsAccountContract();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        async Task<HttpResponseMessage> Query(string? key)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/internal/crm/operations/accounts/{account.Id:D}");
+            if (key is not null) request.Headers.Add("X-Dhole-Service-Key", key);
+            request.Headers.Add("X-Dhole-Accepted-By", seller.ToString("D"));
+            return await client.SendAsync(request);
+        }
+        using var missing = await Query(null);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, missing.StatusCode);
+        using var shared = await Query("test-shared-key");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, shared.StatusCode);
+        using var valid = await Query("test-projection-key");
+        Assert.AreEqual(HttpStatusCode.OK, valid.StatusCode);
+        using var body = JsonDocument.Parse(await valid.Content.ReadAsStringAsync());
+        Assert.AreEqual(executive, body.RootElement.GetProperty("executiveUserId").GetGuid());
+        directory.Active = false;
+        using var inactive = await Query("test-projection-key");
+        Assert.AreEqual(HttpStatusCode.Conflict, inactive.StatusCode);
+        using var conflict = JsonDocument.Parse(await inactive.Content.ReadAsStringAsync());
+        Assert.AreEqual("CRM_EXECUTIVE_INACTIVE", conflict.RootElement.GetProperty("code").GetString());
+        app.Configuration["OperationsIntegration:Acceptance:Scopes:0"] = "crm.account.read-all";
+        using var humanScope = await Query("test-projection-key");
+        Assert.AreEqual(HttpStatusCode.Forbidden, humanScope.StatusCode);
+    }
+}

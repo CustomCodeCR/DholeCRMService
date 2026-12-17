@@ -1,3 +1,8 @@
+## [2.3.8] - 2026-12-17
+
+- Authorize the dedicated acceptance projection independently of seller permissions; retain explicit executive conflicts and add HTTP/DB regression coverage.
+- Candidate only: CI, authenticated staging, production recovery evidence and coordinated promotion pending.
+
 ## [2.3.7] - 2026-12-15
 
 - Align component and native build metadata with coordinated Dhole 7.9.5 recovery; preserve existing application behavior and require CI/staging before production promotion.
