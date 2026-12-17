@@ -7,8 +7,8 @@ namespace Dhole.Crm.Api.Endpoints;
 
 /// <summary>
 /// CRM-owned, read-only, internal acceptance projection. Both routes require
-/// the internal service key plus a real active Auth identity with
-/// crm.account.read-all (configured service reader, or verified accepting actor).
+/// the internal service key plus a real active Auth identity. A configured reader
+/// may hold crm.operations.acceptance.read; a fallback actor still requires read-all.
 /// Name recovery never guesses: exactly one active account must match.
 /// </summary>
 internal static class OperationsAccountContractEndpoints
@@ -17,9 +17,9 @@ internal static class OperationsAccountContractEndpoints
     {
         app.MapGet("/api/internal/crm/operations/accounts/{accountId:guid}", async (
             Guid accountId, HttpContext http, IConfiguration configuration,
-            IAuthReferenceService auth, CrmDbContext db, CancellationToken ct) =>
+            IAuthReferenceService auth, CrmDbContext db, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
-            var denial = await VerifyReaderAsync(http, configuration, auth, ct);
+            var denial = await VerifyReaderAsync(http, configuration, auth, loggerFactory, ct);
             if (denial is not null) return denial;
             if (accountId == Guid.Empty) return Results.BadRequest();
             return await ProjectAccountAsync(db, auth, accountId, ct);
@@ -53,9 +53,9 @@ internal static class OperationsAccountContractEndpoints
         // Ambiguous/nonexistent names remain pending; no phantom accounts.
         app.MapGet("/api/internal/crm/operations/accounts/by-name", async (
             string? name, HttpContext http, IConfiguration configuration,
-            IAuthReferenceService auth, CrmDbContext db, CancellationToken ct) =>
+            IAuthReferenceService auth, CrmDbContext db, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
-            var denial = await VerifyReaderAsync(http, configuration, auth, ct);
+            var denial = await VerifyReaderAsync(http, configuration, auth, loggerFactory, ct);
             if (denial is not null) return denial;
             var normalized = name?.Trim();
             if (string.IsNullOrWhiteSpace(normalized) || normalized.Length > 200)
@@ -77,7 +77,7 @@ internal static class OperationsAccountContractEndpoints
 
     private static async Task<IResult?> VerifyReaderAsync(
         HttpContext http, IConfiguration configuration, IAuthReferenceService auth,
-        CancellationToken ct)
+        ILoggerFactory loggerFactory, CancellationToken ct)
     {
         var expectedKey = configuration["Auth:Client:InternalServiceKey"];
         var providedKey = http.Request.Headers["X-Dhole-Service-Key"].ToString();
@@ -112,10 +112,12 @@ internal static class OperationsAccountContractEndpoints
             return Results.Problem(title: "CRM Auth verification unavailable",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
-        if (reader is null || !CrmOperationsIntegrationAccessPolicy.IsAuthorized(
-                reader.Active, reader.Scopes))
-            return Results.Forbid();
-        return null;
+        var authorized = reader is not null && CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(
+            reader.Active, reader.Scopes, !string.IsNullOrWhiteSpace(configuredReader));
+        var logger = loggerFactory.CreateLogger("Crm.OperationsAcceptance");
+        logger.LogInformation("Internal acceptance account projection: reader {ReaderId}, configured {Configured}, authorized {Authorized}, path {Path}",
+            readerId, !string.IsNullOrWhiteSpace(configuredReader), authorized, http.Request.Path.Value);
+        return authorized ? null : Results.Forbid();
     }
 
     private static async Task<IResult> ProjectAccountAsync(
