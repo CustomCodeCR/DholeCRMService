@@ -17,6 +17,14 @@ public sealed class CrmOperationsIntegrationAccessPolicyTests
     }
 
     [TestMethod]
+    public void AcceptanceProjectionRejectsHumanAndWildcardScopes()
+    {
+        Assert.IsFalse(CrmOperationsIntegrationAccessPolicy.HasAcceptanceProjectionScope(["crm.account.read-all", "operations.case.read", "*"]));
+        Assert.IsFalse(CrmOperationsIntegrationAccessPolicy.HasAcceptanceProjectionScope(null));
+        Assert.IsTrue(CrmOperationsIntegrationAccessPolicy.HasAcceptanceProjectionScope(["dhole.crm.internal.operations-acceptance.read"]));
+    }
+
+    [TestMethod]
     public void InternalReaderRequiresActiveAuthIdentityAndCrmReadAll()
     {
         Assert.IsFalse(CrmOperationsIntegrationAccessPolicy.IsAuthorized(false, ["crm.account.read-all"]));

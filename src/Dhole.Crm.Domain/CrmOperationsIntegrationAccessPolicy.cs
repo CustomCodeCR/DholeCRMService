@@ -3,9 +3,14 @@ using System.Text;
 
 namespace Dhole.Crm.Domain;
 
-/// <summary>A service key alone never grants CRM read-all access.</summary>
+/// <summary>Technical projection permission does not grant CRM read-all or any user permission.</summary>
 public static class CrmOperationsIntegrationAccessPolicy
 {
+    public const string AcceptanceProjectionScope = "dhole.crm.internal.operations-acceptance.read";
+
+    public static bool HasAcceptanceProjectionScope(IEnumerable<string?>? scopes) =>
+        scopes?.Any(scope => string.Equals(scope, AcceptanceProjectionScope, StringComparison.Ordinal)) == true;
+
     public static bool HasServiceKey(string? expected, string? provided)
     {
         if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrWhiteSpace(provided))

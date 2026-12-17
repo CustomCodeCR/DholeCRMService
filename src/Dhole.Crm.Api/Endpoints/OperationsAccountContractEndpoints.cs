@@ -7,8 +7,8 @@ namespace Dhole.Crm.Api.Endpoints;
 
 /// <summary>
 /// CRM-owned, read-only, internal acceptance projection. Both routes require
-/// the internal service key plus a real active Auth identity. A configured reader
-/// may hold crm.operations.acceptance.read; a fallback actor still requires read-all.
+/// a dedicated scoped service credential, or an explicitly configured active
+/// service reader during migration. The commercial actor is never the CRM reader.
 /// Name recovery never guesses: exactly one active account must match.
 /// </summary>
 internal static class OperationsAccountContractEndpoints
@@ -81,26 +81,34 @@ internal static class OperationsAccountContractEndpoints
     {
         var expectedKey = configuration["Auth:Client:InternalServiceKey"];
         var providedKey = http.Request.Headers["X-Dhole-Service-Key"].ToString();
-        if (!CrmOperationsIntegrationAccessPolicy.HasServiceKey(expectedKey, providedKey))
+        var configuredKey = configuration["OperationsIntegration:Acceptance:Key"];
+        var legacyKey = configuration["Auth:Client:InternalServiceKey"];
+        var logger = loggerFactory.CreateLogger("Crm.OperationsAcceptance");
+        if (!http.Request.Headers.TryGetValue("X-Dhole-Service-Key", out var supplied) || supplied.Count != 1)
             return Results.Unauthorized();
 
-        // A configured dedicated service reader is preferred. When not
-        // provisioned, use the actual Pricing acceptance actor only after
-        // validating that identity and its CRM read-all scope in Auth.
-        var configuredReader = configuration["OperationsIntegration:ReaderUserId"];
-        Guid readerId;
-        if (string.IsNullOrWhiteSpace(configuredReader))
+        if (!string.IsNullOrWhiteSpace(configuredKey))
         {
-            if (!Guid.TryParse(http.Request.Headers["X-Dhole-Accepted-By"].ToString(),
-                    out readerId) || readerId == Guid.Empty)
-                return Results.Problem(title: "CRM acceptance reader identity missing",
+            if (CrmOperationsIntegrationAccessPolicy.HasServiceKey(legacyKey, configuredKey))
+                return Results.Problem(title: "CRM acceptance service credential must be distinct",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!CrmOperationsIntegrationAccessPolicy.HasServiceKey(configuredKey, supplied[0]))
+                return Results.Unauthorized();
+            var scoped = CrmOperationsIntegrationAccessPolicy.HasAcceptanceProjectionScope(
+                configuration.GetSection("OperationsIntegration:Acceptance:Scopes").GetChildren().Select(item => item.Value));
+            logger.LogInformation("Internal acceptance projection: scoped service authorized {Authorized}, path {Path}",
+                scoped, http.Request.Path.Value);
+            return scoped ? null : Results.StatusCode(StatusCodes.Status403Forbidden);
         }
-        else if (!Guid.TryParse(configuredReader, out readerId) || readerId == Guid.Empty)
-        {
-            return Results.Problem(title: "CRM acceptance reader identity invalid",
+
+        // Migration compatibility requires an explicitly configured active service
+        // reader. Never use the accepting seller as an authorization fallback.
+        if (!CrmOperationsIntegrationAccessPolicy.HasServiceKey(legacyKey, supplied[0]))
+            return Results.Unauthorized();
+        var configuredReader = configuration["OperationsIntegration:ReaderUserId"];
+        if (!Guid.TryParse(configuredReader, out var readerId) || readerId == Guid.Empty)
+            return Results.Problem(title: "CRM acceptance service reader not provisioned",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
 
         AuthUserReference? reader;
         try
@@ -112,12 +120,11 @@ internal static class OperationsAccountContractEndpoints
             return Results.Problem(title: "CRM Auth verification unavailable",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
-        var authorized = reader is not null && CrmOperationsIntegrationAccessPolicy.IsAuthorizedReader(
-            reader.Active, reader.Scopes, !string.IsNullOrWhiteSpace(configuredReader));
-        var logger = loggerFactory.CreateLogger("Crm.OperationsAcceptance");
+        var authorized = reader is not null && reader.Active &&
+            reader.Scopes.Contains(CrmOperationsIntegrationAccessPolicy.ReaderScope, StringComparer.OrdinalIgnoreCase);
         logger.LogInformation("Internal acceptance account projection: reader {ReaderId}, configured {Configured}, authorized {Authorized}, path {Path}",
             readerId, !string.IsNullOrWhiteSpace(configuredReader), authorized, http.Request.Path.Value);
-        return authorized ? null : Results.Forbid();
+        return authorized ? null : Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> ProjectAccountAsync(
