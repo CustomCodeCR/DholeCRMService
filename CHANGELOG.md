@@ -1,3 +1,8 @@
+## [2.3.8] - 2026-12-17
+
+- Permit the dedicated active Operations acceptance reader to use a narrow internal scope while preserving key validation, fallback actor restrictions and exact account identity; audit reader authorization.
+- Incomplete candidate only; no merge, staging or production validation yet.
+
 ## [2.3.7] - 2026-12-15
 
 - Align component and native build metadata with coordinated Dhole 7.9.5 recovery; preserve existing application behavior and require CI/staging before production promotion.
