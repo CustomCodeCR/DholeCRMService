@@ -21,9 +21,15 @@ public sealed class OperationsAcceptanceProjectionTests
         public bool Active { get; set; } = true;
         public Guid Reader { get; set; }
         public string[] ReaderScopes { get; set; } = [];
-        public Task<AuthUserReference?> GetActiveAsync(Guid userId, CancellationToken ct) =>
-            Task.FromResult<AuthUserReference?>(userId == executive && Active ? new(userId, true, [], DisplayName: "Executive") :
+        public bool ReaderUnavailable { get; set; }
+        public bool ExecutiveUnavailable { get; set; }
+        public Task<AuthUserReference?> GetActiveAsync(Guid userId, CancellationToken ct)
+        {
+            if ((userId == executive && ExecutiveUnavailable) || (userId == Reader && ReaderUnavailable))
+                return Task.FromException<AuthUserReference?>(new TaskCanceledException("Auth lookup timed out"));
+            return Task.FromResult<AuthUserReference?>(userId == executive && Active ? new(userId, true, [], DisplayName: "Executive") :
                 userId == Reader && Reader != Guid.Empty ? new(userId, true, ReaderScopes, DisplayName: "Service reader") : null);
+        }
     }
 
     [TestMethod]
@@ -61,6 +67,12 @@ public sealed class OperationsAcceptanceProjectionTests
             request.Headers.Add("X-Dhole-Accepted-By", seller.ToString("D"));
             return await client.SendAsync(request);
         }
+        static async Task AssertUnavailable(HttpResponseMessage result, string code)
+        {
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, result.StatusCode);
+            using var problem = JsonDocument.Parse(await result.Content.ReadAsStringAsync());
+            Assert.AreEqual(code, problem.RootElement.GetProperty("code").GetString());
+        }
         using var missing = await Query(null);
         Assert.AreEqual(HttpStatusCode.Unauthorized, missing.StatusCode);
         using var shared = await Query("test-shared-key");
@@ -69,6 +81,12 @@ public sealed class OperationsAcceptanceProjectionTests
         Assert.AreEqual(HttpStatusCode.OK, valid.StatusCode);
         using var body = JsonDocument.Parse(await valid.Content.ReadAsStringAsync());
         Assert.AreEqual(executive, body.RootElement.GetProperty("executiveUserId").GetGuid());
+        directory.ExecutiveUnavailable = true;
+        using var timedOutExecutive = await Query("test-projection-key");
+        await AssertUnavailable(timedOutExecutive, "CRM_AUTH_EXECUTIVE_UNAVAILABLE");
+        directory.ExecutiveUnavailable = false;
+        using var recoveredExecutive = await Query("test-projection-key");
+        Assert.AreEqual(HttpStatusCode.OK, recoveredExecutive.StatusCode);
         directory.Active = false;
         using var inactive = await Query("test-projection-key");
         Assert.AreEqual(HttpStatusCode.Conflict, inactive.StatusCode);
@@ -78,15 +96,22 @@ public sealed class OperationsAcceptanceProjectionTests
         using var humanScope = await Query("test-projection-key");
         Assert.AreEqual(HttpStatusCode.Forbidden, humanScope.StatusCode);
         directory.Active = true;
+        app.Configuration["OperationsIntegration:Acceptance:Key"] = "test-shared-key";
+        using var credentialCollision = await Query("test-shared-key");
+        await AssertUnavailable(credentialCollision, "CRM_ACCEPTANCE_CREDENTIAL_NOT_DISTINCT");
         app.Configuration["OperationsIntegration:Acceptance:Key"] = "";
         using var noReader = await Query("test-shared-key");
-        Assert.AreEqual(HttpStatusCode.ServiceUnavailable, noReader.StatusCode);
+        await AssertUnavailable(noReader, "CRM_ACCEPTANCE_READER_NOT_PROVISIONED");
         directory.Reader = Guid.NewGuid();
         app.Configuration["OperationsIntegration:ReaderUserId"] = directory.Reader.ToString("D");
         directory.ReaderScopes = ["crm.account.read-all"];
         using var broadReader = await Query("test-shared-key");
         Assert.AreEqual(HttpStatusCode.Forbidden, broadReader.StatusCode);
         directory.ReaderScopes = [CrmOperationsIntegrationAccessPolicy.ReaderScope];
+        directory.ReaderUnavailable = true;
+        using var timedOutReader = await Query("test-shared-key");
+        await AssertUnavailable(timedOutReader, "CRM_AUTH_READER_UNAVAILABLE");
+        directory.ReaderUnavailable = false;
         using var scopedReader = await Query("test-shared-key");
         Assert.AreEqual(HttpStatusCode.OK, scopedReader.StatusCode);
     }

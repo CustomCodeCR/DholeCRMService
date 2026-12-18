@@ -1,3 +1,8 @@
+## [2.3.10] - 2026-12-17
+
+- Report machine-readable acceptance projection provisioning and transient Auth failures, including timeouts, without weakening scoped service authorization or executive identity checks.
+- Coordinated ecosystem 7.13.3; CI and staging validation pending.
+
 ## [2.3.9] - 2026-12-17
 
 - Require dedicated scoped acceptance credential or explicitly configured active service reader; remove acceptance actor fallback.

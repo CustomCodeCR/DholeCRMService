@@ -22,7 +22,7 @@ internal static class OperationsAccountContractEndpoints
             var denial = await VerifyReaderAsync(http, configuration, auth, loggerFactory, ct);
             if (denial is not null) return denial;
             if (accountId == Guid.Empty) return Results.BadRequest();
-            return await ProjectAccountAsync(db, auth, accountId, ct);
+            return await ProjectAccountAsync(db, auth, accountId, loggerFactory, ct);
         });
 
         // Only the trusted Operations service can assert the case/account binding after its
@@ -70,7 +70,7 @@ internal static class OperationsAccountContractEndpoints
             if (matches.Length == 0) return Results.NotFound();
             if (matches.Length > 1)
                 return Results.Conflict(new { code = "CRM_ACCOUNT_NAME_AMBIGUOUS" });
-            return await ProjectAccountAsync(db, auth, matches[0], ct);
+            return await ProjectAccountAsync(db, auth, matches[0], loggerFactory, ct);
         });
         return app;
     }
@@ -79,8 +79,6 @@ internal static class OperationsAccountContractEndpoints
         HttpContext http, IConfiguration configuration, IAuthReferenceService auth,
         ILoggerFactory loggerFactory, CancellationToken ct)
     {
-        var expectedKey = configuration["Auth:Client:InternalServiceKey"];
-        var providedKey = http.Request.Headers["X-Dhole-Service-Key"].ToString();
         var configuredKey = configuration["OperationsIntegration:Acceptance:Key"];
         var legacyKey = configuration["Auth:Client:InternalServiceKey"];
         var logger = loggerFactory.CreateLogger("Crm.OperationsAcceptance");
@@ -90,8 +88,8 @@ internal static class OperationsAccountContractEndpoints
         if (!string.IsNullOrWhiteSpace(configuredKey))
         {
             if (CrmOperationsIntegrationAccessPolicy.HasServiceKey(legacyKey, configuredKey))
-                return Results.Problem(title: "CRM acceptance service credential must be distinct",
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
+                return Unavailable(logger, "CRM_ACCEPTANCE_CREDENTIAL_NOT_DISTINCT",
+                    "CRM acceptance service credential must be distinct");
             if (!CrmOperationsIntegrationAccessPolicy.HasServiceKey(configuredKey, supplied[0]))
                 return Results.Unauthorized();
             var scoped = CrmOperationsIntegrationAccessPolicy.HasAcceptanceProjectionScope(
@@ -107,28 +105,37 @@ internal static class OperationsAccountContractEndpoints
             return Results.Unauthorized();
         var configuredReader = configuration["OperationsIntegration:ReaderUserId"];
         if (!Guid.TryParse(configuredReader, out var readerId) || readerId == Guid.Empty)
-            return Results.Problem(title: "CRM acceptance service reader not provisioned",
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+            return Unavailable(logger, "CRM_ACCEPTANCE_READER_NOT_PROVISIONED",
+                "CRM acceptance service reader not provisioned");
 
         AuthUserReference? reader;
         try
         {
             reader = await auth.GetActiveAsync(readerId, ct);
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception error) when (!ct.IsCancellationRequested)
         {
-            return Results.Problem(title: "CRM Auth verification unavailable",
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+            logger.LogWarning("Acceptance reader verification failed: {ErrorType}", error.GetType().Name);
+            return Unavailable(logger, "CRM_AUTH_READER_UNAVAILABLE", "CRM Auth reader verification unavailable");
         }
-        var authorized = reader is not null && reader.Active &&
+        var authorized = reader is not null && reader.Id == readerId && reader.Active &&
             reader.Scopes.Contains(CrmOperationsIntegrationAccessPolicy.ReaderScope, StringComparer.OrdinalIgnoreCase);
         logger.LogInformation("Internal acceptance account projection: reader {ReaderId}, configured {Configured}, authorized {Authorized}, path {Path}",
             readerId, !string.IsNullOrWhiteSpace(configuredReader), authorized, http.Request.Path.Value);
         return authorized ? null : Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
+    private static IResult Unavailable(ILogger logger, string code, string title)
+    {
+        // A machine-readable failure lets the acceptance worker distinguish invalid
+        // provisioning from temporary Auth outages without leaking credential values.
+        logger.LogWarning("Internal acceptance projection unavailable: {Code}", code);
+        return Results.Problem(title: title, statusCode: StatusCodes.Status503ServiceUnavailable,
+            extensions: new Dictionary<string, object?> { ["code"] = code });
+    }
+
     private static async Task<IResult> ProjectAccountAsync(
-        CrmDbContext db, IAuthReferenceService auth, Guid accountId, CancellationToken ct)
+        CrmDbContext db, IAuthReferenceService auth, Guid accountId, ILoggerFactory loggerFactory, CancellationToken ct)
     {
         var account = await db.Accounts.AsNoTracking()
             .Where(a => a.Id == accountId && a.ArchivedAt == null && a.Status == "Active")
@@ -139,8 +146,18 @@ internal static class OperationsAccountContractEndpoints
         if (account.ExecutiveUserId == Guid.Empty)
             return Results.Conflict(new { code = "CRM_EXECUTIVE_UNASSIGNED" });
 
-        var executive = await auth.GetActiveAsync(account.ExecutiveUserId, ct);
-        if (executive is null || !executive.Active)
+        AuthUserReference? executive;
+        try
+        {
+            executive = await auth.GetActiveAsync(account.ExecutiveUserId, ct);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            var logger = loggerFactory.CreateLogger("Crm.OperationsAcceptance");
+            logger.LogWarning("Acceptance executive verification failed: {ErrorType}", error.GetType().Name);
+            return Unavailable(logger, "CRM_AUTH_EXECUTIVE_UNAVAILABLE", "CRM Auth executive verification unavailable");
+        }
+        if (executive is null || !executive.Active || executive.Id != account.ExecutiveUserId)
             return Results.Conflict(new { code = "CRM_EXECUTIVE_INACTIVE" });
 
         return Results.Ok(new {
