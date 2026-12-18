@@ -1,3 +1,8 @@
+## [2.3.11] - 2026-12-18
+
+- Project institutional executives without Auth user validation; preserve service authorization and individual seller checks.
+- Candidate 7.13.8: CI and staging pending.
+
 ## [2.3.10] - 2026-12-17
 
 - Report machine-readable acceptance projection provisioning and transient Auth failures, including timeouts, without weakening scoped service authorization or executive identity checks.
