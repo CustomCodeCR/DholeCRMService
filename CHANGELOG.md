@@ -1,3 +1,8 @@
+## [2.3.12] - 2026-12-18
+
+- Provide lightweight authorized Operations case customer options with SQL accent-insensitive commercial/legal name and document matching, without per-account executive lookups.
+- Candidate: CI and staging pending; production not authorized.
+
 ## [2.3.11] - 2026-12-18
 
 - Project institutional executives without Auth user validation; preserve service authorization and individual seller checks.

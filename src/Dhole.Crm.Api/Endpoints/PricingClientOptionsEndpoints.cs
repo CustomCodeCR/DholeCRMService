@@ -60,7 +60,7 @@ internal static class PricingClientOptionsEndpoints
 
     private static async Task<IResult> List(CrmDbContext db, HttpContext http,
         IAuthReferenceService auth, string? mode, string? q, Guid? selectedClientId, Guid? sellerUserId,
-        int? page, int? pageSize, string? originPartyRole, string? selectedPartyIds, bool? includeRoadDocumentAddress, CancellationToken ct)
+        int? page, int? pageSize, string? originPartyRole, string? selectedPartyIds, bool? includeRoadDocumentAddress, bool? caseFilter, CancellationToken ct)
     {
         if (mode is not ("request" or "create" or "operations"))
             return CrmDataEndpoints.Bad("Invalid pricing client mode");
@@ -97,6 +97,25 @@ internal static class PricingClientOptionsEndpoints
         var visible = operationsSelect
             ? db.Accounts.Where(a => a.ArchivedAt == null && a.Status == "Active")
             : CrmAccess.VisibleAccounts(db, http);
+        if (caseFilter == true)
+        {
+            if (!operations || partyRole is not null || selectedClientId.HasValue || sellerUserId.HasValue ||
+                !CrmAccess.Scope(http, "operations.case.read"))
+                return CrmAccess.Denied();
+
+            var candidates = visible.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                candidates = CaseAccountSearch.Apply(candidates, q, CrmDataEndpoints.NormalizeTax(q) ?? "");
+            }
+            var currentPage = Math.Clamp(page ?? 1, 1, 100000);
+            var limit = Math.Clamp(pageSize ?? 25, 1, 100);
+            var count = await candidates.CountAsync(ct);
+            var items = await candidates.OrderBy(a => a.DisplayName).ThenBy(a => a.Id)
+                .Skip((currentPage - 1) * limit).Take(limit)
+                .Select(a => new { a.Id, a.DisplayName, a.LegalName, a.TaxId }).ToArrayAsync(ct);
+            return Results.Ok(new { items, total = count, page = currentPage, pageSize = limit });
+        }
         if (partyRole is not null)
         {
             var token = "," + partyRole + ",";

@@ -60,6 +60,8 @@ public sealed partial class CrmDbContext(DbContextOptions<CrmDbContext> options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema("crm");
+        b.HasDbFunction(typeof(CaseAccountSearch).GetMethod(nameof(CaseAccountSearch.Translate))!)
+            .HasName("translate").IsBuiltIn();
         ConfigureRecord<Account>(b, "crm_accounts");
         ConfigureRecord<AccountChangeHistory>(b, "crm_account_change_history");
         b.Entity<AccountChangeHistory>(e =>
