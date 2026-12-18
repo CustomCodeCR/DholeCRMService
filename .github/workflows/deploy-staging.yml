@@ -86,10 +86,13 @@ jobs:
             if [ "$attempt" -lt 5 ]; then sleep $((attempt * 5)); fi
           done
           if [ "$cloned" -ne 1 ]; then
-            echo "::error::Unable to load DholeSystem from master"
+            echo "::error::Unable to load DholeSystem from develop"
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/dhole-env"
+          test -f .dhole-system/deploy/provision-operations-crm-acceptance-key.py || { echo "::error::DholeSystem acceptance provisioning release must be integrated first"; exit 1; }
+          [[ -n "${DHOLE_DEPLOY_LEASE_PID:-}" && -f "${DHOLE_DEPLOY_LEASE_READY:-/nonexistent}" ]] && kill -0 "$DHOLE_DEPLOY_LEASE_PID" 2>/dev/null && [[ "$(awk '{print $22}' "/proc/$DHOLE_DEPLOY_LEASE_PID/stat" 2>/dev/null)" == "$DHOLE_DEPLOY_LEASE_START" ]] || { echo "::error::Deployment lease lost; refusing host changes"; exit 1; }
+          python3 .dhole-system/deploy/provision-operations-crm-acceptance-key.py /opt/dhole/.env.staging
           bash .dhole-system/deploy/prepare-environments.sh /opt/dhole/.env "$RUNNER_TEMP/dhole-env"
           echo "DHOLE_ENV_FILE=$RUNNER_TEMP/dhole-env/.env.staging" >> "$GITHUB_ENV"
       - name: Verify staging server
