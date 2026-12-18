@@ -22,7 +22,7 @@ public sealed class CrmCaseAccountSearchTests
         var client = new Account
         {
             DisplayName = "Comercial José", LegalName = "Razón Jurídica Álvarez",
-            TaxId = "3-101-123456", ExecutiveUserId = actor, CreatedByUserId = actor
+            TaxId = "3-101-123" + Guid.NewGuid().ToString("N")[..8], ExecutiveUserId = actor, CreatedByUserId = actor
         };
         var other = new Account
         {
