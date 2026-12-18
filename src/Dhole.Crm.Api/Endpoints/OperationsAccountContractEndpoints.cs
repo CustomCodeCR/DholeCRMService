@@ -143,6 +143,16 @@ internal static class OperationsAccountContractEndpoints
                 a.IsCastroFallasExecutive })
             .SingleOrDefaultAsync(ct);
         if (account is null) return Results.NotFound();
+        // Institutional seller identity is independent of the historical accountable
+        // owner (which may have left Auth). Do not resolve or invent a seller user.
+        if (account.IsCastroFallasExecutive)
+            return Results.Ok(new {
+                accountId = account.Id,
+                accountName = account.DisplayName,
+                executiveUserId = account.ExecutiveUserId,
+                executiveName = "Castro Fallas",
+                institutionalExecutive = true
+            });
         if (account.ExecutiveUserId == Guid.Empty)
             return Results.Conflict(new { code = "CRM_EXECUTIVE_UNASSIGNED" });
 
