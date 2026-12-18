@@ -66,17 +66,22 @@ internal static class AccountEndpoints
     /// personal contacts, tax identifiers, or internal business profile fields.
     /// </summary>
     private static async Task<IResult> AccountLabels(
-        string? ids, CrmDbContext db, HttpContext http, CancellationToken ct)
+        string? ids, bool? operations, CrmDbContext db, HttpContext http, CancellationToken ct)
     {
-        if (!CrmAccess.Scope(http, "dhole.crm.accounts.view-labels")) return CrmAccess.Denied();
-        if (!CrmDataEndpoints.HasRead(http, "account")) return CrmAccess.Denied();
+        var operationalLookup = operations == true && CrmAccess.Scope(http, "operations.case.read") &&
+            CrmAccess.Scope(http, "operations.crm.account.select");
+        if (!operationalLookup && (!CrmAccess.Scope(http, "dhole.crm.accounts.view-labels") ||
+            !CrmDataEndpoints.HasRead(http, "account"))) return CrmAccess.Denied();
         var tokens = ids?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [];
         if (tokens.Length is < 1 or > 100 || ids is { Length: > 3700 } ||
             tokens.Any(token => !Guid.TryParse(token, out var parsed) || parsed == Guid.Empty))
             return CrmDataEndpoints.Bad("Invalid account identifier list");
 
         var accountIds = tokens.Select(Guid.Parse).Distinct().ToArray();
-        var items = await CrmAccess.VisibleAccounts(db, http).AsNoTracking()
+        var accounts = operationalLookup
+            ? db.Accounts.Where(a => a.ArchivedAt == null && a.Status == "Active")
+            : CrmAccess.VisibleAccounts(db, http);
+        var items = await accounts.AsNoTracking()
             .Where(account => accountIds.Contains(account.Id))
             .Select(account => new { account.Id, account.DisplayName, account.LegalName })
             .ToArrayAsync(ct);
