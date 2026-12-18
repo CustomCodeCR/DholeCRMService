@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "2.3.11",
-  "ecosystemVersion": "7.13.8",
-  "releaseId": "DH-20261218-CORPORATE-EXECUTIVES-7138",
+  "version": "2.3.12",
+  "ecosystemVersion": "7.13.10",
+  "releaseId": "DH-20261218-CASE-CUSTOMER-CREATED-FILTERS-71310",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261218-CORPORATE-EXECUTIVES-7138"
+  "businessReleaseId": "DH-20261218-CASE-CUSTOMER-CREATED-FILTERS-71310"
 }
