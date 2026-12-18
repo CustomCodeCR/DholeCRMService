@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "2.3.10",
-  "ecosystemVersion": "7.13.3",
-  "releaseId": "DH-20261217-IDTRA-RECOVERY-7133",
+  "version": "2.3.11",
+  "ecosystemVersion": "7.13.8",
+  "releaseId": "DH-20261218-CORPORATE-EXECUTIVES-7138",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261217-IDTRA-RECOVERY-7133"
+  "businessReleaseId": "DH-20261218-CORPORATE-EXECUTIVES-7138"
 }
