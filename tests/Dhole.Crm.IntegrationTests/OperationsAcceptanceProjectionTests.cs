@@ -46,6 +46,15 @@ public sealed class OperationsAcceptanceProjectionTests
             db.Accounts.Add(account);
             await db.SaveChangesAsync();
         }
+        var corporate = new Account { DisplayName = "Institutional " + Guid.NewGuid(), LegalName = "Institutional test",
+            ExecutiveUserId = Guid.Empty, CreatedByUserId = seller, IsCastroFallasExecutive = true };
+        var formerOwner = new Account { DisplayName = "Institutional former owner " + Guid.NewGuid(), LegalName = "Institutional test",
+            ExecutiveUserId = executive, CreatedByUserId = seller, IsCastroFallasExecutive = true };
+        await using (var db = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(connection).Options))
+        {
+            db.Accounts.AddRange(corporate, formerOwner);
+            await db.SaveChangesAsync();
+        }
         var directory = new ExecutiveDirectory(executive);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -60,9 +69,9 @@ public sealed class OperationsAcceptanceProjectionTests
         app.MapOperationsAccountContract();
         await app.StartAsync();
         using var client = app.GetTestClient();
-        async Task<HttpResponseMessage> Query(string? key)
+        async Task<HttpResponseMessage> Query(string? key, Guid? target = null)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/internal/crm/operations/accounts/{account.Id:D}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/internal/crm/operations/accounts/{(target ?? account.Id):D}");
             if (key is not null) request.Headers.Add("X-Dhole-Service-Key", key);
             request.Headers.Add("X-Dhole-Accepted-By", seller.ToString("D"));
             return await client.SendAsync(request);
@@ -92,6 +101,16 @@ public sealed class OperationsAcceptanceProjectionTests
         Assert.AreEqual(HttpStatusCode.Conflict, inactive.StatusCode);
         using var conflict = JsonDocument.Parse(await inactive.Content.ReadAsStringAsync());
         Assert.AreEqual("CRM_EXECUTIVE_INACTIVE", conflict.RootElement.GetProperty("code").GetString());
+        // Both an unset owner and an inactive historical owner are institutional sellers.
+        foreach (var institutional in new[] { corporate, formerOwner })
+        {
+            using var projected = await Query("test-projection-key", institutional.Id);
+            Assert.AreEqual(HttpStatusCode.OK, projected.StatusCode);
+            using var projection = JsonDocument.Parse(await projected.Content.ReadAsStringAsync());
+            Assert.IsTrue(projection.RootElement.GetProperty("institutionalExecutive").GetBoolean());
+            Assert.AreEqual("Castro Fallas", projection.RootElement.GetProperty("executiveName").GetString());
+            Assert.AreEqual(institutional.ExecutiveUserId, projection.RootElement.GetProperty("executiveUserId").GetGuid());
+        }
         app.Configuration["OperationsIntegration:Acceptance:Scopes:0"] = "crm.account.read-all";
         using var humanScope = await Query("test-projection-key");
         Assert.AreEqual(HttpStatusCode.Forbidden, humanScope.StatusCode);
