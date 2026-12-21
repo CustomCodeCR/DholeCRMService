@@ -1,3 +1,7 @@
+## [2.4.0] - 2026-12-21 (candidato)
+
+- Estado activo de divisiones CRM y selección/validación operativa de cuentas y divisiones autorizadas sin cambiar su pertenencia histórica.
+
 ## [2.3.12] - 2026-12-18
 
 - Provide lightweight authorized Operations case customer options with SQL accent-insensitive commercial/legal name and document matching, without per-account executive lookups.

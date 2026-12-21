@@ -115,6 +115,7 @@ public sealed class LeadContact
 // Internal business divisions share the parent account's fiscal identity.
 public sealed class AccountDivision
 {
+    public bool IsActive { get; set; } = true;
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AccountId { get; set; }
     public string Name { get; set; } = "";

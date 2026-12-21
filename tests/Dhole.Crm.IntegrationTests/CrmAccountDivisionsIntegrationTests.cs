@@ -38,6 +38,12 @@ public sealed class CrmAccountDivisionsIntegrationTests
         await db.SaveChangesAsync();
         Assert.AreEqual(2, await db.Set<AccountDivisionContact>().CountAsync(x => x.AccountId == a.Id && x.ContactId == person.Id));
         Assert.AreEqual(1, await db.Contacts.CountAsync(x => x.Id == person.Id));
+        Assert.IsTrue(first.IsActive);
+        first.IsActive = false;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.IsFalse(await db.Set<AccountDivision>().Where(x => x.Id == first.Id).Select(x => x.IsActive).SingleAsync());
+        Assert.AreEqual(2, await db.Set<AccountDivisionContact>().CountAsync(x => x.AccountId == a.Id && x.ContactId == person.Id));
         db.Add(new AccountDivisionContact { AccountId = a.Id, DivisionId = other.Id, ContactId = person.Id });
         await Assert.ThrowsExactlyAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
