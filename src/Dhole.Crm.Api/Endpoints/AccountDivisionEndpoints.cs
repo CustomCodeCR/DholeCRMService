@@ -6,8 +6,8 @@ namespace Dhole.Crm.Api.Endpoints;
 
 internal static class AccountDivisionEndpoints
 {
-    public sealed record DivisionRequest(string? Name, Guid[]? ContactIds, long ExpectedVersion);
-    public sealed record DivisionSummary(Guid Id, string Name);
+    public sealed record DivisionRequest(string? Name, Guid[]? ContactIds, long ExpectedVersion, bool? IsActive = null);
+    public sealed record DivisionSummary(Guid Id, string Name, bool IsActive);
 
     public static RouteGroupBuilder MapAccountDivisions(this RouteGroupBuilder group)
     {
@@ -19,7 +19,7 @@ internal static class AccountDivisionEndpoints
 
     internal static Task<DivisionSummary[]> Summaries(Guid id, CrmDbContext db, CancellationToken ct) =>
         db.Set<AccountDivision>().AsNoTracking().Where(x => x.AccountId == id)
-            .OrderBy(x => x.Name).Select(x => new DivisionSummary(x.Id, x.Name)).ToArrayAsync(ct);
+            .OrderBy(x => x.Name).Select(x => new DivisionSummary(x.Id, x.Name, x.IsActive)).ToArrayAsync(ct);
 
     private static IQueryable<AccountDivisionContact> ActiveMemberships(Guid id, CrmDbContext db) =>
         from membership in db.Set<AccountDivisionContact>().AsNoTracking()
@@ -39,7 +39,7 @@ internal static class AccountDivisionEndpoints
         var memberships = CrmAccess.Scope(h, "crm.contact.read")
             ? await ActiveMemberships(id, db).ToArrayAsync(ct) : Array.Empty<AccountDivisionContact>();
         return Results.Ok(new { accountVersion = version, divisions = divisions.Select(x => new {
-            x.Id, x.Name, contactIds = memberships.Where(m => m.DivisionId == x.Id).Select(m => m.ContactId)
+            x.Id, x.Name, x.IsActive, contactIds = memberships.Where(m => m.DivisionId == x.Id).Select(m => m.ContactId)
         }) });
     }
 
@@ -87,6 +87,7 @@ internal static class AccountDivisionEndpoints
             division = new AccountDivision { AccountId = id };
             db.Set<AccountDivision>().Add(division);
         }
+        if (request.IsActive.HasValue) division.IsActive = request.IsActive.Value;
         division.Name = name;
         division.NormalizedName = normalized;
         if (ids is not null)
@@ -102,6 +103,6 @@ internal static class AccountDivisionEndpoints
         account.UpdatedAt = DateTime.UtcNow;
         account.UpdatedByUserId = CrmAccess.UserId(h);
         var result = await CrmDataEndpoints.CommitAccount(db, account, h, config, "crm.account.updated.v1", ct);
-        return result is Microsoft.AspNetCore.Http.HttpResults.Ok ? Results.Ok(new { division.Id, division.Name, accountVersion = account.RowVersion }) : result;
+        return result is Microsoft.AspNetCore.Http.HttpResults.Ok ? Results.Ok(new { division.Id, division.Name, division.IsActive, accountVersion = account.RowVersion }) : result;
     }
 }
