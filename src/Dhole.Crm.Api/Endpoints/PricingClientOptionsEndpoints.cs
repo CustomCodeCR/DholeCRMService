@@ -24,6 +24,9 @@ internal static class PricingClientOptionsEndpoints
         group.MapGet("/pricing-client-options", List);
         group.MapGet("/operations/accounts/{accountId:guid}", OperationsAccount);
         group.MapGet("/operations/accounts/{accountId:guid}/contacts", OperationsContacts);
+        group.MapGet("/operations/customer-options", CustomerOptions);
+        group.MapGet("/operations/customer-options/{accountId:guid}", VerifyCustomer);
+
         return group;
     }
 
@@ -31,6 +34,75 @@ internal static class PricingClientOptionsEndpoints
         CrmAccess.Scope(http, "operations.crm.account.select")
             ? db.Accounts.Where(a => a.ArchivedAt == null && a.Status == "Active")
             : CrmAccess.VisibleAccounts(db, http);
+
+    private static bool CanSelectCustomer(HttpContext http) =>
+        CrmAccess.Scope(http, "operations.crm.account.select") &&
+        (CrmAccess.Scope(http, "operations.case.change-account") ||
+         CrmAccess.Scope(http, "operations.case.change-division"));
+
+    // Only operationally selectable active accounts; a division always belongs to
+    // exactly one account. Search and validation use the same authorized query.
+    private static async Task<IResult> CustomerOptions(CrmDbContext db, HttpContext http,
+        string? q, Guid? divisionId, int? page, int? pageSize, CancellationToken ct)
+    {
+        if (!CanSelectCustomer(http)) return CrmAccess.Denied();
+        if (q?.Length > 220 || divisionId == Guid.Empty) return Results.BadRequest();
+        var accounts = OperationalAccounts(db, http).AsNoTracking();
+        var divisions = db.Set<Dhole.Crm.Domain.AccountDivision>().AsNoTracking().Where(d => d.IsActive);
+        if (divisionId.HasValue)
+            accounts = accounts.Where(a => divisions.Any(d => d.AccountId == a.Id && d.Id == divisionId));
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim().ToLowerInvariant();
+            var isId = Guid.TryParse(q, out var id);
+            accounts = accounts.Where(a => a.DisplayName.ToLower().Contains(term) ||
+                a.LegalName.ToLower().Contains(term) || (a.TaxId != null && a.TaxId.ToLower().Contains(term)) ||
+                (isId && a.Id == id) ||
+                divisions.Any(d => d.AccountId == a.Id && d.Name.ToLower().Contains(term)));
+        }
+        var limit = Math.Clamp(pageSize ?? 25, 1, 100);
+        var current = Math.Clamp(page ?? 1, 1, 100000);
+        var total = await accounts.CountAsync(ct);
+        var rows = await accounts.OrderBy(a => a.DisplayName).ThenBy(a => a.Id)
+            .Skip((current - 1) * limit).Take(limit)
+            .Select(a => new { a.Id, a.DisplayName, a.LegalName, a.TaxId }).ToArrayAsync(ct);
+        var ids = rows.Select(a => a.Id).ToArray();
+        var available = await divisions.Where(d => ids.Contains(d.AccountId))
+            .OrderBy(d => d.Name).Select(d => new { d.Id, d.AccountId, d.Name }).ToArrayAsync(ct);
+        return Results.Ok(new { total, page = current, pageSize = limit,
+            items = rows.Select(a => new { a.Id, a.DisplayName, a.LegalName, a.TaxId,
+                divisions = available.Where(d => d.AccountId == a.Id && (!divisionId.HasValue || d.Id == divisionId)) }) });
+    }
+
+    private static async Task<IResult> VerifyCustomer(Guid accountId, Guid? divisionId,
+        CrmDbContext db, HttpContext http, CancellationToken ct)
+    {
+        if (!CanSelectCustomer(http) || !CrmAccess.Scope(http, "operations.crm.contact.read")) return CrmAccess.Denied();
+        if (accountId == Guid.Empty || divisionId == Guid.Empty) return Results.BadRequest();
+        var account = await OperationalAccounts(db, http).AsNoTracking().Where(a => a.Id == accountId)
+            .Select(a => new { a.Id, a.DisplayName }).SingleOrDefaultAsync(ct);
+        if (account is null) return Results.NotFound(new { code = "CRM_ACCOUNT_NOT_AVAILABLE" });
+        var available = db.Set<Dhole.Crm.Domain.AccountDivision>().AsNoTracking()
+            .Where(d => d.AccountId == accountId && d.IsActive);
+        var division = divisionId.HasValue
+            ? await available.Where(d => d.Id == divisionId.Value)
+                .Select(d => new { d.Id, d.Name }).SingleOrDefaultAsync(ct)
+            : null;
+        if (divisionId.HasValue && division is null)
+            return Results.BadRequest(new { code = "CRM_DIVISION_NOT_AVAILABLE" });
+        // A general account without a division remains valid, including historical cases.
+        // Return canonical identity and explicitly attest the requested combination.
+        var memberships = db.Set<Dhole.Crm.Domain.AccountDivisionContact>().AsNoTracking();
+        var contactIds = await (from link in db.AccountContacts.AsNoTracking()
+            join contact in db.Contacts.AsNoTracking() on link.ContactId equals contact.Id
+            where link.AccountId == accountId && link.ActiveTo == null && link.IsOperationsContact &&
+                contact.ArchivedAt == null && contact.Status == "Active" &&
+                (!divisionId.HasValue || !memberships.Any(m => m.AccountId == accountId && m.ContactId == contact.Id) ||
+                 memberships.Any(m => m.AccountId == accountId && m.ContactId == contact.Id && m.DivisionId == divisionId))
+            select contact.Id).ToArrayAsync(ct);
+        return Results.Ok(new { accountId = account.Id, accountName = account.DisplayName,
+            divisionId = division?.Id, divisionName = division?.Name, contactIds });
+    }
 
     private static async Task<IResult> OperationsAccount(Guid accountId, CrmDbContext db, HttpContext http,
         IAuthReferenceService auth, CancellationToken ct)
