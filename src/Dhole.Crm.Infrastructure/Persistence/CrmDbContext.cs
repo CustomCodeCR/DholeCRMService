@@ -103,6 +103,7 @@ public sealed partial class CrmDbContext(DbContextOptions<CrmDbContext> options)
         b.Entity<AccountDivision>(e =>
         {
             e.ToTable("crm_account_divisions");
+            e.Property(x => x.IsActive).HasDefaultValue(true);
             e.HasKey(x => x.Id);
             e.HasAlternateKey(x => new { x.AccountId, x.Id });
             e.Property(x => x.Name).HasMaxLength(120).IsRequired();
