@@ -16,7 +16,7 @@ public sealed record PatchLeadRequest(long ExpectedVersion, string Name, string?
     string? RelationshipTypeCode, string QualificationStatus, string? ContactEmail, string? Phone,
     string? SourceDetail = null, string? InitialNotes = null);
 public sealed record ConvertLeadRequest(Guid? ExistingAccountId, string? Notes,
-    string? TaxIdTypeCode, string CustomerTypeCode, string CategoryType, string CategoryCode);
+    string? TaxIdTypeCode, string CustomerTypeCode, string CategoryType, string? CategoryCode);
 public sealed record AssignLeadRequest(long ExpectedVersion, Guid? ExecutiveUserId, bool AssignToCastroFallas = false);
 
 internal static class LeadEndpoints
@@ -581,10 +581,12 @@ internal static class LeadEndpoints
                 return CrmDataEndpoints.Conflict("Prospect already converted concurrently");
             }
         }
-        var categoryCode = CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode);
+        var hasCustomer = AccountCategoryPolicy.HasCustomerRelationship(lead.RelationshipTypeCode);
+        var categoryCode = hasCustomer
+            ? CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode ?? "") : "";
         if (string.IsNullOrWhiteSpace(request.CustomerTypeCode) ||
             request.CustomerTypeCode is not ("cash" or "credit") ||
-            !CrmDataEndpoints.CategoryValid(request.CategoryType, categoryCode))
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, categoryCode, lead.RelationshipTypeCode))
             return CrmDataEndpoints.Bad("Invalid account classification");
         if (!await CrmDataEndpoints.ValidCountry(config, lead.CountryId, ct))
             return CrmDataEndpoints.Bad("Unknown country");
@@ -602,15 +604,17 @@ internal static class LeadEndpoints
             NormalizedTaxId = tax, TaxIdTypeCode = request.TaxIdTypeCode,
             CustomerTypeCode = request.CustomerTypeCode, CategoryType = request.CategoryType,
             CategoryCode = categoryCode, SourceCode = lead.SourceCode,
-            RelationshipTypeCode = lead.RelationshipTypeCode, ExecutiveUserId = lead.ExecutiveUserId,
-            IsCastroFallasExecutive = lead.IsCastroFallasExecutive,
+            RelationshipTypeCode = lead.RelationshipTypeCode,
+            ExecutiveUserId = hasCustomer ? lead.ExecutiveUserId : Guid.Empty,
+            IsCastroFallasExecutive = hasCustomer && lead.IsCastroFallasExecutive,
             CreatedByUserId = owner
         };
         db.Accounts.Add(account);
         await CopyProspectRelations(db, id, account.Id, owner, ct);
-        db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
-            ExecutiveUserId = lead.ExecutiveUserId, IsCastroFallasExecutive = lead.IsCastroFallasExecutive,
-            AssignedBy = owner, CreatedByUserId = owner });
+        if (hasCustomer)
+            db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
+                ExecutiveUserId = lead.ExecutiveUserId, IsCastroFallasExecutive = lead.IsCastroFallasExecutive,
+                AssignedBy = owner, CreatedByUserId = owner });
         lead.ConvertedAt = DateTime.UtcNow;
         lead.ConvertedAccountId = account.Id;
         lead.QualificationStatus = "Converted";

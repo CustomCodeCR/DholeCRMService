@@ -76,6 +76,94 @@ public sealed class CrmRealtimeF5HttpIntegrationTests
     }
 
     [TestMethod]
+    public async Task Account_customer_relationship_controls_classification_and_assignment_after_reload()
+    {
+        var owner = Guid.NewGuid();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Postgres"] = Postgres, ["Features:CrmEnabled"] = "true"
+        });
+        builder.Services.AddCrmInfrastructure();
+        builder.Services.AddMemoryCache();
+        builder.Services.AddHttpClient();
+        builder.Services.AddSingleton<IAuthReferenceService>(new F5AuthReferences(owner, Guid.NewGuid(), Guid.NewGuid()));
+        builder.Services.AddSingleton<IConfigReferenceService>(new F5ConfigReferences());
+        builder.Services.AddAuthentication("F5-CI")
+            .AddScheme<AuthenticationSchemeOptions, F5AuthenticationHandler>("F5-CI", _ => { });
+        builder.Services.AddAuthorization();
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapCrmDataEndpoints();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        await using var db = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(Postgres).Options);
+        await db.Database.MigrateAsync();
+
+        async Task<Account> Send(HttpMethod method, string path, HttpStatusCode status, object? body = null)
+        {
+            using var request = Request(method, path, owner, body);
+            using var response = await client.SendAsync(request);
+            Assert.AreEqual(status, response.StatusCode, await response.Content.ReadAsStringAsync());
+            return await response.Content.ReadFromJsonAsync<Account>() ?? throw new InvalidOperationException("Missing account");
+        }
+
+        string[] nonCustomers = ["Consignee", "Shipper", "Notify", "Proveedor", "Competidor", "Colaborador",
+            "Agente", "Transportista", "Otro", "Consignee, Shipper, Proveedor"];
+        foreach (var relationship in nonCustomers.Concat(["Cliente", "Cliente, Shipper", "Cliente, Proveedor"]))
+        {
+            var customer = !nonCustomers.Contains(relationship);
+            var name = $"Relationship {relationship} {Guid.NewGuid():N}";
+            var created = await Send(HttpMethod.Post, "/api/crm/accounts", HttpStatusCode.Created,
+                new CreateAccountRequest(name, name, null, null, null, "cash", null, relationship,
+                    "CUSTOMER", null, null));
+            var path = $"/api/crm/accounts/{created.Id}";
+            var reloaded = await Send(HttpMethod.Get, path, HttpStatusCode.OK);
+            Assert.AreEqual(relationship, reloaded.RelationshipTypeCode);
+            Assert.AreEqual(customer ? "D" : "", reloaded.CategoryCode);
+            Assert.AreEqual(customer ? owner : Guid.Empty, reloaded.ExecutiveUserId);
+        }
+
+        var account = await Send(HttpMethod.Post, "/api/crm/accounts", HttpStatusCode.Created,
+            new CreateAccountRequest("Switch relationships", "Switch relationships", null, null, null, "cash", null,
+                "Proveedor", "CUSTOMER", "A", Guid.NewGuid(), AssignToCastroFallas: true));
+        var accountPath = $"/api/crm/accounts/{account.Id}";
+        Assert.AreEqual("", account.CategoryCode);
+        Assert.AreEqual(Guid.Empty, account.ExecutiveUserId);
+        Assert.IsFalse(account.IsCastroFallasExecutive);
+
+        var updated = await Send(HttpMethod.Patch, accountPath, HttpStatusCode.OK,
+            new PatchAccountRequest(account.RowVersion, account.DisplayName, account.LegalName, "cash", null,
+                "Proveedor, Cliente", "CUSTOMER", null));
+        var withCustomer = await Send(HttpMethod.Get, accountPath, HttpStatusCode.OK);
+        Assert.AreEqual("Proveedor, Cliente", withCustomer.RelationshipTypeCode);
+        Assert.AreEqual("D", withCustomer.CategoryCode);
+        Assert.AreEqual(owner, withCustomer.ExecutiveUserId);
+        Assert.IsTrue(await db.AccountAssignments.AnyAsync(x => x.AccountId == account.Id && x.EffectiveTo == null));
+
+        await Send(HttpMethod.Patch, accountPath, HttpStatusCode.OK,
+            new PatchAccountRequest(updated.RowVersion, account.DisplayName, account.LegalName, "cash", null,
+                "Proveedor", "CUSTOMER", null));
+        var withoutCustomer = await Send(HttpMethod.Get, accountPath, HttpStatusCode.OK);
+        Assert.AreEqual("Proveedor", withoutCustomer.RelationshipTypeCode);
+        Assert.AreEqual("", withoutCustomer.CategoryCode);
+        Assert.AreEqual(Guid.Empty, withoutCustomer.ExecutiveUserId);
+        Assert.IsTrue(await db.AccountAssignments.AnyAsync(x => x.AccountId == account.Id && x.EffectiveTo != null));
+
+        var legacy = new Account { DisplayName = "Legacy", LegalName = "Legacy", CategoryCode = "B",
+            RelationshipTypeCode = "Proveedor", CreatedByUserId = owner, ExecutiveUserId = owner };
+        db.Accounts.Add(legacy);
+        await db.SaveChangesAsync();
+        var editedLegacy = await Send(HttpMethod.Patch, $"/api/crm/accounts/{legacy.Id}", HttpStatusCode.OK,
+            new PatchAccountRequest(legacy.RowVersion, "Updated legacy", legacy.LegalName, "cash", null,
+                legacy.RelationshipTypeCode, legacy.CategoryType, null));
+        Assert.AreEqual("B", editedLegacy.CategoryCode);
+        Assert.AreEqual(owner, editedLegacy.ExecutiveUserId);
+    }
+
+    [TestMethod]
     public async Task Prospect_location_geography_persists_without_map_and_legacy_patch_preserves_it()
     {
         var owner = Guid.NewGuid();
@@ -307,7 +395,7 @@ WHERE (envelope_json->>'aggregateId')::uuid = @id
         {
             var data = new CreateAccountRequest(
                 "F6 account " + suffix, "F6 legal " + suffix,
-                null, null, null, "cash", null, null, "CUSTOMER", "D", owner);
+                null, null, null, "cash", null, "Cliente", "CUSTOMER", "D", owner);
             using var request = Request(HttpMethod.Post, "/api/crm/accounts", owner, data);
             using var response = await client.SendAsync(request);
             Assert.AreEqual(HttpStatusCode.Created, response.StatusCode,
