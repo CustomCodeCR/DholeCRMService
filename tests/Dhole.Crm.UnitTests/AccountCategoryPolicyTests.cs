@@ -15,16 +15,29 @@ public sealed class AccountCategoryPolicyTests
         Assert.AreEqual(expected, AccountCategoryPolicy.ResolveOnCreate(kind, submitted, false));
 
     [TestMethod]
-    [DataRow("Shipper", true)]
-    [DataRow(" shipper ", true)]
-    [DataRow("Shipper, Cliente", false)]
     [DataRow("Consignee", false)]
-    [DataRow("", false)]
-    public void Only_shipper_can_be_unclassified(string relationships, bool expected)
+    [DataRow("Shipper", false)]
+    [DataRow("Notify", false)]
+    [DataRow("Proveedor", false)]
+    [DataRow("Competidor", false)]
+    [DataRow("Colaborador", false)]
+    [DataRow("Agente", false)]
+    [DataRow("Transportista", false)]
+    [DataRow("Otro", false)]
+    [DataRow("Consignee, Shipper, Notify, Proveedor", false)]
+    [DataRow("Cliente antiguo", false)]
+    [DataRow(null, false)]
+    [DataRow("Cliente", true)]
+    [DataRow("Cliente, Shipper", true)]
+    [DataRow("Proveedor, cLiEnTe ", true)]
+    public void Category_validation_follows_the_exact_customer_relationship_code(string? relationships, bool expected)
     {
-        Assert.AreEqual(expected, AccountCategoryPolicy.IsShipperOnly(relationships));
-        Assert.AreEqual(expected, AccountCategoryPolicy.ValidForRelationship("NVOCC", "", relationships));
+        Assert.AreEqual(expected, AccountCategoryPolicy.HasCustomerRelationship(relationships));
+        Assert.AreEqual(!expected, AccountCategoryPolicy.ValidForRelationship("NVOCC", null, relationships));
+        Assert.AreEqual(!expected, AccountCategoryPolicy.ValidForRelationship("NVOCC", "", relationships));
+        Assert.AreEqual(!expected, AccountCategoryPolicy.ValidForRelationship("NVOCC", "D", relationships));
         Assert.IsTrue(AccountCategoryPolicy.ValidForRelationship("NVOCC", "A", relationships));
+        Assert.IsFalse(AccountCategoryPolicy.ValidForRelationship("WRONG", null, relationships));
     }
 
     [TestMethod]
