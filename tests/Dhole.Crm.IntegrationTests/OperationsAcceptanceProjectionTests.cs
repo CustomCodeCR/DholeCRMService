@@ -55,6 +55,16 @@ public sealed class OperationsAcceptanceProjectionTests
             db.Accounts.AddRange(corporate, formerOwner);
             await db.SaveChangesAsync();
         }
+        var division = new AccountDivision { AccountId = account.Id, Name = "Logística", NormalizedName = "LOGÍSTICA" };
+        var lead = new Lead { Name = "Converted", ExecutiveUserId = executive, CreatedByUserId = seller,
+            ConvertedAccountId = account.Id, ConvertedAt = DateTime.UtcNow };
+        var homonym = new Account { DisplayName = account.DisplayName, LegalName = account.LegalName,
+            ExecutiveUserId = executive, CreatedByUserId = seller, TaxId = "fixture-" + Guid.NewGuid().ToString("N") };
+        await using (var db = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(connection).Options))
+        {
+            db.AddRange(division, lead, homonym);
+            await db.SaveChangesAsync();
+        }
         var directory = new ExecutiveDirectory(executive);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -90,6 +100,31 @@ public sealed class OperationsAcceptanceProjectionTests
         Assert.AreEqual(HttpStatusCode.OK, valid.StatusCode);
         using var body = JsonDocument.Parse(await valid.Content.ReadAsStringAsync());
         Assert.AreEqual(executive, body.RootElement.GetProperty("executiveUserId").GetGuid());
+        async Task<HttpResponseMessage> Identity(Guid reference, Guid convertedLead = default, string? key = "test-projection-key")
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"/api/internal/crm/operations/account-identity?referenceId={reference:D}&leadId={convertedLead:D}");
+            if (key is not null) request.Headers.Add("X-Dhole-Service-Key", key);
+            return await client.SendAsync(request);
+        }
+        foreach (var (reference, convertedLead, expected) in new[] {
+            (account.Id, Guid.Empty, account.Id), (division.Id, Guid.Empty, account.Id),
+            (Guid.Empty, lead.Id, account.Id), (lead.Id, Guid.Empty, account.Id),
+            (homonym.Id, Guid.Empty, homonym.Id) })
+        {
+            using var identity = await Identity(reference, convertedLead);
+            Assert.AreEqual(HttpStatusCode.OK, identity.StatusCode);
+            using var resolved = JsonDocument.Parse(await identity.Content.ReadAsStringAsync());
+            Assert.AreEqual(expected, resolved.RootElement.GetProperty("accountId").GetGuid());
+        }
+        using var noIdentityKey = await Identity(division.Id, key: null);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, noIdentityKey.StatusCode);
+        using var ambiguous = await Identity(homonym.Id, lead.Id);
+        Assert.AreEqual(HttpStatusCode.Conflict, ambiguous.StatusCode);
+        using var missingIdentity = await Identity(Guid.Empty);
+        Assert.AreEqual(HttpStatusCode.BadRequest, missingIdentity.StatusCode);
+        using var unknown = await Identity(Guid.NewGuid());
+        Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
         directory.ExecutiveUnavailable = true;
         using var timedOutExecutive = await Query("test-projection-key");
         await AssertUnavailable(timedOutExecutive, "CRM_AUTH_EXECUTIVE_UNAVAILABLE");
