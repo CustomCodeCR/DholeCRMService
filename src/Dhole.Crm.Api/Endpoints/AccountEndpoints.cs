@@ -646,7 +646,8 @@ internal static class AccountEndpoints
                 ? CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode ?? "")
                 : request.CategoryCode ?? "";
         }
-        else if (hadCustomer)
+        else if (hadCustomer || (request.CategoryType != account.CategoryType &&
+                 !AccountCategoryPolicy.Valid(request.CategoryType, categoryCode)))
             categoryCode = "";
 
         if (!AccountCategoryPolicy.CanUpdate(account.CategoryType, account.CategoryCode,
@@ -656,9 +657,7 @@ internal static class AccountEndpoints
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
             request.CustomerTypeCode is not ("cash" or "credit") ||
-            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, categoryCode, request.RelationshipTypeCode) ||
-            (!hasCustomer && categoryCode.Length > 0 && request.CategoryType != account.CategoryType &&
-             !AccountCategoryPolicy.Valid(request.CategoryType, categoryCode)))
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, categoryCode, request.RelationshipTypeCode))
             return CrmDataEndpoints.Bad("Invalid account update");
         if (request.UpdateFiscalIdentity)
         {
