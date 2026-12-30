@@ -25,6 +25,8 @@ internal static class OperationsAccountContractEndpoints
             return await ProjectAccountAsync(db, auth, accountId, loggerFactory, ct);
         });
 
+        app.MapGet("/api/internal/crm/operations/account-identity", ResolveIdentityAsync);
+
         // Only the trusted Operations service can assert the case/account binding after its
         // own case ACL check. Auth still verifies the requesting user's current read scope.
         app.MapGet("/api/internal/crm/operations/accounts/{accountId:guid}/contacts", async (
@@ -73,6 +75,42 @@ internal static class OperationsAccountContractEndpoints
             return await ProjectAccountAsync(db, auth, matches[0], loggerFactory, ct);
         });
         return app;
+    }
+
+    private static async Task<IResult> ResolveIdentityAsync(
+        Guid? referenceId, Guid? leadId, HttpContext http, IConfiguration configuration,
+        IAuthReferenceService auth, CrmDbContext db, ILoggerFactory loggerFactory, CancellationToken ct)
+    {
+        var denial = await VerifyReaderAsync(http, configuration, auth, loggerFactory, ct);
+        if (denial is not null) return denial;
+
+        var reference = referenceId.GetValueOrDefault();
+        var lead = leadId.GetValueOrDefault();
+        if (reference == Guid.Empty && lead == Guid.Empty)
+            return Results.BadRequest(new { code = "CRM_ACCOUNT_REFERENCE_MISSING" });
+
+        var accounts = db.Accounts.AsNoTracking();
+        var divisions = db.Set<AccountDivision>().AsNoTracking();
+        var conversions = db.Leads.AsNoTracking().Where(x => x.ConvertedAccountId.HasValue);
+        var matches = reference == Guid.Empty ? Array.Empty<Guid>() : await accounts.Where(x => x.Id == reference).Select(x => x.Id)
+            .Union(divisions.Where(x => x.Id == reference).Select(x => x.AccountId))
+            .Union(conversions.Where(x => x.Id == reference).Select(x => x.ConvertedAccountId!.Value))
+            .ToArrayAsync(ct);
+        Guid? converted = lead == Guid.Empty ? null : await conversions.Where(x => x.Id == lead)
+            .Select(x => x.ConvertedAccountId).SingleOrDefaultAsync(ct);
+        if (matches.Length > 1 || (matches.Length == 1 && converted.HasValue && matches[0] != converted))
+            return Results.Conflict(new { code = "CRM_ACCOUNT_IDENTITY_AMBIGUOUS" });
+        if ((reference != Guid.Empty && matches.Length == 0) || (lead != Guid.Empty && !converted.HasValue))
+            return Results.NotFound(new { code = "CRM_ACCOUNT_NOT_FOUND" });
+
+        var accountId = matches.Length == 1 ? matches[0] : converted!.Value;
+        var accountName = await accounts.Where(x => x.Id == accountId && x.ArchivedAt == null && x.Status == "Active")
+            .Select(x => x.DisplayName).SingleOrDefaultAsync(ct);
+        if (accountName is null) return Results.NotFound(new { code = "CRM_ACCOUNT_NOT_FOUND" });
+        var aliases = await divisions.Where(x => x.AccountId == accountId).Select(x => x.Id)
+            .Union(conversions.Where(x => x.ConvertedAccountId == accountId).Select(x => x.Id)).ToArrayAsync(ct);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { accountId, accountName, aliases });
     }
 
     private static async Task<IResult?> VerifyReaderAsync(

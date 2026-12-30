@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeCRMService",
-  "version": "2.4.0",
-  "ecosystemVersion": "7.23.0",
-  "releaseId": "DH-20261221-OPS-CUSTOMER-CHANGE-7230",
-  "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261221-OPS-CUSTOMER-CHANGE-7230"
+  "version": "2.4.1",
+  "ecosystemVersion": "7.47.37",
+  "releaseId": "DH-20261229-QUO-IDTRA-CRM-74737",
+  "releaseStatus": "candidate-ci-production-pending",
+  "businessReleaseId": "DH-20261229-QUO-IDTRA-CRM-74737"
 }
