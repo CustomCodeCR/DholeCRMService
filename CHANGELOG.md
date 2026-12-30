@@ -1,3 +1,7 @@
+## [2.4.2] - 2026-12-30
+
+- Aplica la clasificación y asignación de ventas según la relación Cliente y permite cuentas sin clasificar.
+
 ## [2.4.1] - 2026-12-29
 
 - Expone la identidad de cuenta para vínculos QUO–IDTRA con las referencias verificadas de divisiones y prospectos convertidos.

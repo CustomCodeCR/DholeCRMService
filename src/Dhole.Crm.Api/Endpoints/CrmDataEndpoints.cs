@@ -48,8 +48,6 @@ public static class CrmDataEndpoints
     internal static string CategoryOnCreate(HttpContext http, string type, string requestedCode) =>
         AccountCategoryPolicy.ResolveOnCreate(type, requestedCode,
             CrmAccess.Scope(http, AccountCategoryManageScope));
-    internal static bool CategoryValid(string type, string code) =>
-        AccountCategoryPolicy.Valid(type, code);
     internal static bool IsEmailValid(string? address) =>
         string.IsNullOrWhiteSpace(address) ||
         (System.Net.Mail.MailAddress.TryCreate(address, out var parsed) &&
