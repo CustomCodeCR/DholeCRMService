@@ -9,13 +9,14 @@ namespace Dhole.Crm.Api.Endpoints;
 
 public sealed record CreateAccountRequest(string DisplayName, string LegalName, Guid? CountryId,
     string? TaxIdTypeCode, string? TaxId, string CustomerTypeCode, string? SourceCode,
-    string? RelationshipTypeCode, string CategoryType, string CategoryCode, Guid? ExecutiveUserId,
+    string? RelationshipTypeCode, string CategoryType, string? CategoryCode, Guid? ExecutiveUserId,
     bool AssignToCastroFallas = false,
     List<CreateContactRequest>? Contacts = null, List<AddressRequest>? Addresses = null);
 public sealed record PatchAccountRequest(long ExpectedVersion, string DisplayName, string LegalName,
     string CustomerTypeCode, string? SourceCode, string? RelationshipTypeCode,
-    string CategoryType, string CategoryCode, bool UpdateFiscalIdentity = false,
-    Guid? CountryId = null, string? TaxIdTypeCode = null, string? TaxId = null);
+    string CategoryType, string? CategoryCode, bool UpdateFiscalIdentity = false,
+    Guid? CountryId = null, string? TaxIdTypeCode = null, string? TaxId = null,
+    Guid? ExecutiveUserId = null, bool AssignToCastroFallas = false);
 public sealed record AssignAccountRequest(long ExpectedVersion, Guid? ExecutiveUserId, string? Reason,
     bool AssignToCastroFallas = false);
 public sealed record ArchiveAccountRequest(long ExpectedVersion, string? Reason = null);
@@ -473,13 +474,13 @@ internal static class AccountEndpoints
     {
         if (!CrmAccess.Scope(http, "crm.account.create")) return CrmAccess.Denied();
         var id = CrmAccess.UserId(http);
-        var shipperOnly = AccountCategoryPolicy.IsShipperOnly(request.RelationshipTypeCode);
-        var categoryCode = shipperOnly ? "" : CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode);
-        var institutional = !shipperOnly && request.AssignToCastroFallas;
-        if (!shipperOnly && request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
+        var hasCustomer = AccountCategoryPolicy.HasCustomerRelationship(request.RelationshipTypeCode);
+        var categoryCode = hasCustomer ? CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode ?? "") : "";
+        var institutional = hasCustomer && request.AssignToCastroFallas;
+        if (hasCustomer && request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
             return CrmDataEndpoints.Bad("Select either Castro Fallas or an Auth executive");
-        var executiveId = shipperOnly ? Guid.Empty : institutional ? id : request.ExecutiveUserId ?? id;
-        if (!shipperOnly && (executiveId != id || institutional) && !CrmAccess.Scope(http, "crm.account.assign"))
+        var executiveId = hasCustomer ? (institutional ? id : request.ExecutiveUserId ?? id) : Guid.Empty;
+        if (hasCustomer && (executiveId != id || institutional) && !CrmAccess.Scope(http, "crm.account.assign"))
             return CrmAccess.Denied();
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
@@ -532,7 +533,7 @@ internal static class AccountEndpoints
                 (!string.IsNullOrWhiteSpace(item.Admin1Code) && string.IsNullOrWhiteSpace(item.CountryCode)))
                 return CrmDataEndpoints.Bad("Invalid optional account address");
         }
-        if (!shipperOnly && await auth.GetActiveAsync(executiveId, ct) is null) return CrmDataEndpoints.Bad("Inactive or invalid executive");
+        if (hasCustomer && await auth.GetActiveAsync(executiveId, ct) is null) return CrmDataEndpoints.Bad("Inactive or invalid executive");
         if (tax is not null && await db.Accounts.AnyAsync(x => x.CountryId == request.CountryId &&
              x.TaxIdTypeCode == request.TaxIdTypeCode && x.NormalizedTaxId == tax && x.ArchivedAt == null, ct))
             return CrmDataEndpoints.Conflict("Account with the same fiscal identity already exists");
@@ -612,7 +613,7 @@ internal static class AccountEndpoints
                 });
             }
         }
-        if (!shipperOnly)
+        if (hasCustomer)
             db.AccountAssignments.Add(new AccountAssignment { AccountId = account.Id,
                 ExecutiveUserId = executiveId, IsCastroFallasExecutive = institutional,
                 AssignedBy = id, CreatedByUserId = id });
@@ -628,22 +629,36 @@ internal static class AccountEndpoints
     }
 
     private static async Task<IResult> Patch(Guid id, PatchAccountRequest request, CrmDbContext db,
-        HttpContext http, IConfigReferenceService config, IConfiguration flags, CancellationToken ct)
+        HttpContext http, IConfigReferenceService config, IAuthReferenceService auth, IConfiguration flags, CancellationToken ct)
     {
         if (!CrmAccess.Scope(http, "crm.account.update")) return CrmAccess.Denied();
         var account = await db.Accounts.FindAsync([id], ct);
         if (account is null || account.ArchivedAt is not null) return Results.NotFound();
         if (!await CrmAccess.CanSeeAccount(db, http, account.Id, ct)) return CrmAccess.Denied();
         if (account.RowVersion != request.ExpectedVersion) return CrmDataEndpoints.Conflict("Stale row version");
-        // Editing a client is not authority to reclassify it, even via a forged PATCH.
+        var hadCustomer = AccountCategoryPolicy.HasCustomerRelationship(account.RelationshipTypeCode);
+        var hasCustomer = AccountCategoryPolicy.HasCustomerRelationship(request.RelationshipTypeCode);
+        var canClassify = CrmAccess.Scope(http, CrmDataEndpoints.AccountCategoryManageScope);
+        var categoryCode = account.CategoryCode;
+        if (hasCustomer)
+        {
+            categoryCode = !hadCustomer && account.CategoryCode.Length == 0
+                ? CrmDataEndpoints.CategoryOnCreate(http, request.CategoryType, request.CategoryCode ?? "")
+                : request.CategoryCode ?? "";
+        }
+        else if (hadCustomer)
+            categoryCode = "";
+
         if (!AccountCategoryPolicy.CanUpdate(account.CategoryType, account.CategoryCode,
-                request.CategoryType, request.CategoryCode,
-                CrmAccess.Scope(http, CrmDataEndpoints.AccountCategoryManageScope)))
+                request.CategoryType, categoryCode, canClassify,
+                categoryApplies: hasCustomer && (hadCustomer || account.CategoryCode.Length > 0)))
             return CrmAccess.Denied();
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 220 ||
             string.IsNullOrWhiteSpace(request.LegalName) || request.LegalName.Length > 220 ||
             request.CustomerTypeCode is not ("cash" or "credit") ||
-            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, request.CategoryCode, request.RelationshipTypeCode))
+            !AccountCategoryPolicy.ValidForRelationship(request.CategoryType, categoryCode, request.RelationshipTypeCode) ||
+            (!hasCustomer && categoryCode.Length > 0 && request.CategoryType != account.CategoryType &&
+             !AccountCategoryPolicy.Valid(request.CategoryType, categoryCode)))
             return CrmDataEndpoints.Bad("Invalid account update");
         if (request.UpdateFiscalIdentity)
         {
@@ -691,7 +706,34 @@ internal static class AccountEndpoints
         account.SourceCode = request.SourceCode?.Trim();
         account.RelationshipTypeCode = request.RelationshipTypeCode?.Trim();
         account.CategoryType = request.CategoryType;
-        account.CategoryCode = request.CategoryCode;
+        account.CategoryCode = categoryCode;
+        if (hadCustomer && !hasCustomer)
+        {
+            var previous = await db.AccountAssignments.SingleOrDefaultAsync(x => x.AccountId == id && x.EffectiveTo == null, ct);
+            if (previous is not null)
+            {
+                previous.EffectiveTo = DateTime.UtcNow;
+                previous.RowVersion++;
+            }
+            account.ExecutiveUserId = Guid.Empty;
+            account.IsCastroFallasExecutive = false;
+        }
+        else if (!hadCustomer && hasCustomer && account.ExecutiveUserId == Guid.Empty)
+        {
+            var actor = CrmAccess.UserId(http);
+            if (request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
+                return CrmDataEndpoints.Bad("Select either Castro Fallas or an Auth executive");
+            var executiveId = request.AssignToCastroFallas ? actor : request.ExecutiveUserId ?? actor;
+            if ((executiveId != actor || request.AssignToCastroFallas) && !CrmAccess.Scope(http, "crm.account.assign"))
+                return CrmAccess.Denied();
+            if (await auth.GetActiveAsync(executiveId, ct) is null)
+                return CrmDataEndpoints.Bad("Inactive or invalid executive");
+            account.ExecutiveUserId = executiveId;
+            account.IsCastroFallasExecutive = request.AssignToCastroFallas;
+            db.AccountAssignments.Add(new AccountAssignment { AccountId = id,
+                ExecutiveUserId = executiveId, IsCastroFallasExecutive = request.AssignToCastroFallas,
+                AssignedBy = actor, CreatedByUserId = actor });
+        }
         account.RowVersion++;
         account.UpdatedAt = DateTime.UtcNow;
         account.UpdatedByUserId = CrmAccess.UserId(http);
@@ -771,6 +813,8 @@ internal static class AccountEndpoints
         var account = await db.Accounts.FindAsync([id], ct);
         if (account is null || account.ArchivedAt is not null) return Results.NotFound();
         if (account.RowVersion != request.ExpectedVersion) return CrmDataEndpoints.Conflict("Stale row version");
+        if (!AccountCategoryPolicy.HasCustomerRelationship(account.RelationshipTypeCode))
+            return CrmDataEndpoints.Bad("Executive assignment requires the customer relationship");
         if (request.AssignToCastroFallas && request.ExecutiveUserId.HasValue)
             return CrmDataEndpoints.Bad("Select either Castro Fallas or an Auth executive");
         if (!request.AssignToCastroFallas &&
