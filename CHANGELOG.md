@@ -1,3 +1,7 @@
+## [2.4.1] - 2026-12-29
+
+- Expone la identidad de cuenta para vínculos QUO–IDTRA con las referencias verificadas de divisiones y prospectos convertidos.
+
 ## [2.4.0] - 2026-12-21 (candidato)
 
 - Estado activo de divisiones CRM y selección/validación operativa de cuentas y divisiones autorizadas sin cambiar su pertenencia histórica.
